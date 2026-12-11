@@ -1,0 +1,331 @@
+=== PAGE 1 ===
+28
+Notions de
+base
+ Image
+ Codage et représentation d’image
+ Formats  Résolution
+ Bruit  Histogramme
+
+=== PAGE 2 ===
+Notions de base : Définition de l'image numérique
+• Le terme d’image numérique désigne, dans son sens le plus général, toute image qui a été
+acquise, traitée et sauvegardée sous une forme codée représentable par des nombres
+(valeurs numériques). • Une image numérique est une image, comme une photo ou un dessin, stockée sous forme
+de données binaires (0 et 1) et composée de pixels, qui sont de petits points colorés
+organisés en matrice. Chaque pixel possède une valeur numérique qui représente sa
+couleur et/ou sa luminosité, permettant à des appareils informatiques de la créer, la traiter,
+et l'affich
+29
+
+=== PAGE 3 ===
+Notions de base : Image numérique
+• Image : est une représenta on visuelle de quelque chose (objet, être vivant, concept…).
+• Numérique : Se dit des techniques qui permettent de produire, de stocker et de traiter des
+informations informatiquement, au moyen de chiffres. • Deux types d’image numérique : Matricielle (Bitmap) et vectorielle
+• Image numérique Bitmap : Se présente comme un tableau 2D (matrice : lignes x
+colonnes) devisée en petits points appelés pixels, dont les valeurs de chacun décrivent la
+couleur et l'intensité.
+• Pixel = le plus petit élément représentant l'image numérique
+30
+
+=== PAGE 4 ===
+Notions de base : Image numérique
+• Image Bitmap :
+– Ce type d'image se caractérise par deux variables :
+• la résolution de l'image
+• la couleur des pixels.
+31
+
+=== PAGE 5 ===
+Notions de base : Image numérique
+• Résolution d’une image : – Résolution spatiale : Dimension d’une image = nombre de pixels composant l’image
+(H * w) – Résolution d'une image = nombre de pixels qu'elle contient par pouce
+• 1 pouce = 2.54 centimètres, • exprimée en "PPP" (points par pouce) ou DPI (dots per inch).,
+32
+
+=== PAGE 6 ===
+Notions de base : Image numérique
+• Représentation et codage d’images :3 Types de représentations
+• Image binaire (codée sur 1 bit, 0 noir, 1 blanc) • Image en niveau de gris (codée sur 8 bits, 256 niveaux de gris) • Image en couleurs ( ex. RVB codée sur 24 bits)
+33
+Binaire NG RVB
+
+=== PAGE 7 ===
+Notions de base : Image numérique
+• Espaces de couleurs (colorimétriques ou chromatique) :
+• RVB , XYZ, Luv, Lab, HSL, etc. • Usage des opérations arithmétiques pour le passage d’un espace à un autre
+34
+
+=== PAGE 8 ===
+Notions de base : Image numérique
+• Espaces de couleurs (colorimétriques ou chromatique) :
+35
+
+=== PAGE 9 ===
+Notions de base : Image numérique
+• Format d’image
+• Format bitmap : sans compression
+• TIF, TIFF : ce format est utilisé dans l'archivage documents, • PNG : ce format PNG a un excellent rendu des nuances et des dégradés
+• JPG, JPEG : peut varier dans l’haute qualité pour l’impression de documents commerciaux,
+de qualité moyenne pour l’affichage web et de faible qualité pour le courrier électronique.
+les appareils photos actuels utilisent tous cet format de fichier. • RAW brute
+• DICOM : format utilisé en imagerie médicale
+• Etc.
+36
+IRM enregistrée au format DICOM
+
+=== PAGE 10 ===
+Notions de base : Image numérique
+• Voisinage d’un pixel :
+• Distance : Tout pixel d'une image est caractérisé par un couple de
+coordonnées (x,y).
+• On peut donc calculer des distances entre pixels.
+• Les distances les plus courantes sont (pour deux pixels P(xp
+,yp
+) et
+Q(xq
+,yq
+)): – distance de Manathan : d1
+(P,Q)=|xp
+- xq| + |yp
+- yq| – distance euclidienne : d2
+(P,Q)=[(xp
+- xq
+)2 + (yp
+- yq
+)2
+]1/2 – distance de l'échiquier : dinf(P,Q)=Max(|xp
+- xq| , |yp
+- yq|) – Ces distances sont reliées par la propriété : dinf(P,Q) <= d2
+(P,Q) <= d1
+(P,Q)
+• Voisinage : On appelle voisinage d'ordre k du pixel P et l'on note
+– Vk(P) l'ensemble des pixels Q définit par: Vk(P) = { Q : 0 < d(P,Q) <= k }
+37
+4 voisins 8 voisins
+
+=== PAGE 11 ===
+Notions de base : Image numérique
+• Voisinage d’un pixel : Ordre de connexité : – Il existe principalement deux ordres de connexité : 4 et 8.
+38
+4 voisins 8 voisins
+Fenêtre 3x3
+
+=== PAGE 12 ===
+Notions de base : Distance entre pixels
+• Distance euclidienne entre pixels :
+39
+4 voisins 8 voisins
+
+=== PAGE 13 ===
+Notions de base : Image numérique
+• Histogramme d’une image en couleur
+• On appelle histogramme de l'image I, la fonction H définie sur l'ensemble des entiers
+naturels par: H(x) = Card{P : I(P) = x} • C'est à dire que H(x) traduit le nombre d'apparitions du niveau de gris (ou couleur) x dans
+l'image I. • L'histogramme est un outil privilégié en analyse d'images car il représente un résumé
+simple, mais souvent suffisant du contenu de l'image. • Il est utilisé par plusieurs techniques de traitement d’image
+40
+
+=== PAGE 14 ===
+Notions de base : Image numérique
+• Histogramme d’une image en NG
+41
+
+=== PAGE 15 ===
+Notions de base : Image numérique
+• Ex. l’histogramme peut être utilisé pour séparer les différentes
+composants d’un cerveau
+42
+
+=== PAGE 16 ===
+Notions de base : Image numérique
+• Convolution d’image : opération très courante en traitement d'images – Consiste à recalculer la valeur d'un pixel donné d'une image de départ (image source) en lui
+associant les valeurs de ses pixels voisins. – Chaque pixel voisin est multiplié par un coefficient correspondant renseignés dans un masque/
+filtre (matrice à taille impaire : 3x3, 5x5, 7x7, ...) – Taille de masque grande = complexité élevée
+43
+( , ) ( , ) ( , )
+( , ) ( , ) ( , )
+i j
+g x y f x y filtre x y
+g x y f x i y j filtre i j
+ 
+    
+
+=== PAGE 17 ===
+Notions de base : Image numérique
+• Convolution d’image : opération très courante en traitement d'images
+44
+1 2 3
+4 5 6
+7 8 9
+( , ) ( 1, 1) ( 1, ) ( 1, 1)
+ ( , 1) ( , ) ( 1, 1)
+ ( 1, 1) ( 1, ) ( 1, 1)
+g x y f x y W f x y W f x y W
+f x y W f x y W f x y W
+f x y W f x y W f x y W
+           
+       
+         
+Généralement, le masque (filtre) est de dimension
+impaire et symétrique.
+Un pixel f(x,y) est remplacé par une somme
+pondérée de lui-même et des pixels de son voisinage
+( , ) ( , ) ( , )
+( , ) ( , ) ( , )
+i j
+g x y f x y filtre x y
+g x y f x i y j filtre i j
+ 
+    
+
+=== PAGE 18 ===
+Notions de base : Image numérique
+• Propriétés de la convolution d’image :
+45
+• Additivité/distributivité :
+• Commutativité :
+• Associativité du produit de convolution :
+• Norme d’un opérateur
+• Séparabilité d’un opérateur de convolution Un filtre de convolution
+est dit séparable si
+Traitement selon x Traitement selon y
+
+=== PAGE 19 ===
+Notions de base : Image numérique
+• Convolution d’image : opération très courante en traitement d'images – Exemple : masque 3x3
+46
+
+=== PAGE 20 ===
+Notions de base : Image numérique
+• Convolution d’image : opération très courante en traitement d'images – Exemple : masque 3x3
+47
+
+=== PAGE 21 ===
+Notions de base : Convolution d’images
+• Etape 1
+48
+
+=== PAGE 22 ===
+Notions de base : Convolution d’images
+• Etape 2
+49
+
+=== PAGE 23 ===
+50
+100 130 110 120 110
+110 90 100 90 100
+130 100 90 130 110
+120 100 130 110 120
+90 110 80 120 100
+Image initiale
+Masque
+Ne pas filtrer le bords
+Effet de bords
+
+=== PAGE 24 ===
+51
+Mise à zéro de la couronne
+0 0 0 0 0 0 0
+0
+10
+0
+13
+0
+11
+0
+12
+0
+11
+0
+0
+0
+11
+0
+90 10
+0
+90 10
+0
+0
+0
+13
+0
+10
+0
+90 13
+0
+11
+0
+0
+0
+12
+0
+10
+0
+13
+0
+11
+0
+12
+0
+0
+0 90 11
+0
+80 12
+0
+10
+0
+0
+0 0 0 0 0 0 0
+Image initiale
+Masque
+Padding solution pour l’effet de bords
+
+=== PAGE 25 ===
+52
+Réaliser un effet miroir
+100 100 130 110 120 110 110
+100 100 130 110 120 110 110
+110 110 90 100 90 100 100
+130 130 100 90 130 110 110
+120 120 100 130 110 120 120
+90 90 110 80 120 100 100
+90 90 110 80 120 100 100
+Image initiale
+Padding solution pour l’effet de bords
+
+=== PAGE 26 ===
+Convolution : Stride ou pas
+• Stride : par défaut =1
+– est le nombre de pixels par lesquels nous glissons notre masque de filtre sur la matrice d'entrée. – Un stride plus grand produira une carte de caractéristique plus petite. – Est un hyper paramètre important dans les CNN (apprentissage profond)
+53
+Basses fréquences
+
+=== PAGE 27 ===
+54
+Etapes de traitement d’image?
+
+=== PAGE 28 ===
+Etapes de traitement d’image (3 niveaux)
+1. Prétraitement d’images
+• Restauration, • Filtrage de bruit, • Egalisation d’histogramme
+• Amélioration de contraste, • Super-résolution
+• Morphologie mathématique
+• Compression
+Bas niveau
+2. Analyse et description d’images
+- Segmentation d’images
+- Détection des points / objets / régions d’intérêt - Extraction de caractéristiques (forme, couleur,
+texture, …)
+Niveau intermédiaire
+Image 
+3. Décision et interprétation d’images
+- Compréhension, - Prédiction
+- Classification
+- Reconnaissance de forme
+- Détection d’anomalies
+- Feature matching
+Haut niveau
+55
+

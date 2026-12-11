@@ -1,0 +1,42 @@
+[project]
+name = "ragflow"
+version = "0.1.0"
+description = "Enterprise AI Knowledge Platform built on production RAG principles."
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [
+    { name = "ragFlow Engineering Team" }
+]
+dependencies = [
+    "pydantic>=2.7.0",
+    "pydantic-settings>=2.2.0",
+    "qdrant-client>=1.9.0",
+    "tenacity>=8.3.0",
+    "tiktoken>=0.7.0",
+    "pypdf>=4.2.0",
+    "fastembed>=0.3.0",
+    "google-genai>=3.3.0",
+    "pdfplumber>=0.11.10",
+    "python-docx>=1.2.0",
+    "loguru>=0.7.3",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.2.0",
+    "pytest-cov>=5.0.0",
+    "ruff>=0.4.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-v --strict-markers"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

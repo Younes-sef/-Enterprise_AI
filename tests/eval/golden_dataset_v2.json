@@ -1,0 +1,62 @@
+[
+  {
+    "id": 1,
+    "question": "What is the ingestion latency SLA target for the platform?",
+    "is_answerable": true,
+    "ground_truth_keywords": ["250 milliseconds", "sla", "latency"]
+  },
+  {
+    "id": 2,
+    "question": "What distance metric and graph structure does the storage layer use?",
+    "is_answerable": true,
+    "ground_truth_keywords": ["hnsw", "cosine"]
+  },
+  {
+    "id": 3,
+    "question": "What is the token overlap factor used during recursive tokenization?",
+    "is_answerable": true,
+    "ground_truth_keywords": ["10 percent", "overlap"]
+  },
+  {
+    "id": 4,
+    "question": "What fixed dimensional boundary is used for vector spaces?",
+    "is_answerable": true,
+    "ground_truth_keywords": ["384 dimensions", "384"]
+  },
+  {
+    "id": 5,
+    "question": "Which cryptographic algorithm is used for transaction verification?",
+    "is_answerable": true,
+    "ground_truth_keywords": ["sha-256", "cryptographic"]
+  },
+  {
+    "id": 6,
+    "question": "What is the monthly cost of the Pro service tier?",
+    "is_answerable": true,
+    "ground_truth_keywords": ["$99", "pro"]
+  },
+  {
+    "id": 7,
+    "question": "How much storage does the Enterprise plan include?",
+    "is_answerable": true,
+    "ground_truth_keywords": ["1 tb", "enterprise"]
+  },
+  {
+    "id": 8,
+    "question": "What is the company policy for employee holiday leave in December?",
+    "is_answerable": false,
+    "ground_truth_keywords": []
+  },
+  {
+    "id": 9,
+    "question": "How do you configure Kubernetes pod autoscaling in Phase 8?",
+    "is_answerable": false,
+    "ground_truth_keywords": []
+  },
+  {
+    "id": 10,
+    "question": "What is the stock price of Google today?",
+    "is_answerable": false,
+    "ground_truth_keywords": []
+  }
+]

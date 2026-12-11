@@ -1,0 +1,1672 @@
+{
+  "document": "TAI_Chap1_Pt2.pdf",
+  "total_test_cases": 16,
+  "answerable_count": 11,
+  "unanswerable_count": 5,
+  "metrics": {
+    "hit_at_1": 0.7273,
+    "hit_at_3": 0.9091,
+    "hit_at_5": 1.0,
+    "mrr": 0.8258,
+    "negative_rejection_rate": 0.0,
+    "citation_precision": 1.0,
+    "answer_accuracy_rate": 0.7273,
+    "avg_latency_ms": 10189.44
+  },
+  "results": [
+    {
+      "id": "TC-01",
+      "category": "Simple Factual",
+      "question": "Quel format de fichier d'image est spécifiquement utilisé en imagerie médicale pour enregistrer les IRM ?",
+      "is_answerable": true,
+      "target_pages": [
+        9
+      ],
+      "evidence_found": true,
+      "hit_rank": 1,
+      "retrieved_pages": [
+        9,
+        27,
+        28,
+        14,
+        3
+      ],
+      "citation_matches": true,
+      "answer": "Le format de fichier utilisé en imagerie médicale pour enregistrer les IRM est le format **DICOM** [Source: TAI_Chap1_Pt2.pdf, Page: 9].",
+      "case_passed": true,
+      "notes": [
+        "Accurately retrieved and synthesized grounded answer"
+      ],
+      "latency_ms": 7438.87,
+      "citations": [
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 9,
+          "chunk_index": 8,
+          "token_count": 152,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.653985+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 27,
+          "chunk_index": 29,
+          "token_count": 9,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.658900+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 28,
+          "chunk_index": 30,
+          "token_count": 193,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.659474+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 14,
+          "chunk_index": 13,
+          "token_count": 10,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.655641+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 3,
+          "chunk_index": 2,
+          "token_count": 154,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.652243+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "TC-02",
+      "category": "Simple Factual",
+      "question": "Combien de centimètres équivalent à 1 pouce pour le calcul de la résolution d'une image ?",
+      "is_answerable": true,
+      "target_pages": [
+        5
+      ],
+      "evidence_found": true,
+      "hit_rank": 1,
+      "retrieved_pages": [
+        5,
+        12,
+        4,
+        10,
+        11
+      ],
+      "citation_matches": true,
+      "answer": "Un pouce équivaut à 2,54 centimètres [Source: TAI_Chap1_Pt2.pdf, Page: 5].",
+      "case_passed": true,
+      "notes": [
+        "Accurately retrieved and synthesized grounded answer"
+      ],
+      "latency_ms": 6842.78,
+      "citations": [
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 5,
+          "chunk_index": 4,
+          "token_count": 90,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.652760+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 12,
+          "chunk_index": 11,
+          "token_count": 27,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.655118+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 4,
+          "chunk_index": 3,
+          "token_count": 33,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.652434+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 10,
+          "chunk_index": 9,
+          "token_count": 289,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.654726+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 11,
+          "chunk_index": 10,
+          "token_count": 52,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.654961+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "TC-03",
+      "category": "Simple Factual",
+      "question": "Sur combien de bits est codée une image en niveau de gris et combien de niveaux cela représente-t-il ?",
+      "is_answerable": true,
+      "target_pages": [
+        6
+      ],
+      "evidence_found": true,
+      "hit_rank": 1,
+      "retrieved_pages": [
+        6,
+        4,
+        3,
+        14,
+        13
+      ],
+      "citation_matches": true,
+      "answer": "Une image en niveau de gris est codée sur **8 bits**, ce qui représente **256 niveaux de gris** [Source: TAI_Chap1_Pt2.pdf, Page: 6].",
+      "case_passed": true,
+      "notes": [
+        "Accurately retrieved and synthesized grounded answer"
+      ],
+      "latency_ms": 4242.63,
+      "citations": [
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 6,
+          "chunk_index": 5,
+          "token_count": 90,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.653117+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 4,
+          "chunk_index": 3,
+          "token_count": 33,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.652434+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 3,
+          "chunk_index": 2,
+          "token_count": 154,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.652243+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 14,
+          "chunk_index": 13,
+          "token_count": 10,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.655641+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 13,
+          "chunk_index": 12,
+          "token_count": 145,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.655524+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "TC-04",
+      "category": "Complex Multi-Section",
+      "question": "Quelles sont les solutions présentées dans le document pour résoudre le problème de l'effet de bords lors de la convolution d'une image ?",
+      "is_answerable": true,
+      "target_pages": [
+        23,
+        24,
+        25
+      ],
+      "evidence_found": true,
+      "hit_rank": 4,
+      "retrieved_pages": [
+        17,
+        19,
+        20,
+        25,
+        18
+      ],
+      "citation_matches": true,
+      "answer": "D'après le document fourni, les solutions présentées pour résoudre le problème de l'effet de bords sont :\n\n* Le **Padding** [Source: TAI_Chap1_Pt2.pdf, Page: 25]\n* Réaliser un **effet miroir** [Source: TAI_Chap1_Pt2.pdf, Page: 25]",
+      "case_passed": false,
+      "notes": [
+        "FAIL: Answer missing essential ground truth keywords"
+      ],
+      "latency_ms": 7164.51,
+      "citations": [
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 17,
+          "chunk_index": 16,
+          "token_count": 353,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.657016+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 19,
+          "chunk_index": 18,
+          "token_count": 30,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.657475+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 20,
+          "chunk_index": 19,
+          "token_count": 30,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.657623+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 25,
+          "chunk_index": 27,
+          "token_count": 27,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.658479+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 18,
+          "chunk_index": 17,
+          "token_count": 89,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.657314+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "TC-05",
+      "category": "Complex Multi-Section",
+      "question": "Quels sont les trois niveaux de traitement d'image et quelles sont les opérations appartenant au bas niveau ?",
+      "is_answerable": true,
+      "target_pages": [
+        28
+      ],
+      "evidence_found": true,
+      "hit_rank": 1,
+      "retrieved_pages": [
+        28,
+        27,
+        11,
+        16,
+        19
+      ],
+      "citation_matches": true,
+      "answer": "Les trois niveaux de traitement d'image sont [Source: TAI_Chap1_Pt2.pdf, Page: 28] :\n1. **Bas niveau** (Prétraitement d’images)\n2. **Niveau intermédiaire** (Analyse et description d’images)\n3. **Haut niveau** (Décision et interprétation d’images)\n\nLes opérations appartenant au **bas niveau** (Prétraitement d’images) sont [Source: TAI_Chap1_Pt2.pdf, Page: 28] :\n* Restauration\n* Filtrage de bruit\n* Égalisation d’histogramme\n* Amélioration de contraste\n* Super-résolution\n* Morphologie mathématique\n* Compression",
+      "case_passed": true,
+      "notes": [
+        "Accurately retrieved and synthesized grounded answer"
+      ],
+      "latency_ms": 10189.43,
+      "citations": [
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 28,
+          "chunk_index": 30,
+          "token_count": 193,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.659474+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 27,
+          "chunk_index": 29,
+          "token_count": 9,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.658900+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 11,
+          "chunk_index": 10,
+          "token_count": 52,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.654961+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 16,
+          "chunk_index": 15,
+          "token_count": 193,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.656323+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 19,
+          "chunk_index": 18,
+          "token_count": 30,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.657475+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "TC-06",
+      "category": "Complex Multi-Section",
+      "question": "Comment sont définies les distances de Manhattan, Euclidienne et de l'échiquier entre pixels, et quelle inégalité les relie ?",
+      "is_answerable": true,
+      "target_pages": [
+        10
+      ],
+      "evidence_found": true,
+      "hit_rank": 1,
+      "retrieved_pages": [
+        12,
+        10,
+        27,
+        11,
+        17
+      ],
+      "citation_matches": true,
+      "answer": "Pour deux pixels $P(x_p, y_p)$ et $Q(x_q, y_q)$, les distances sont définies comme suit [Source: TAI_Chap1_Pt2.pdf, Page: 10] :\n\n* **Distance de Manhattan ($d_1$) :** \n  $$d_1(P,Q) = |x_p - x_q| + |y_p - y_q|$$\n\n* **Distance euclidienne ($d_2$) :** \n  $$d_2(P,Q) = [(x_p - x_q)^2 + (y_p - y_q)^2]^{1/2}$$\n\n* **Distance de l'échiquier ($d_{\\text{inf}}$) :** \n  $$d_{\\text{inf}}(P,Q) = \\text{Max}(|x_p - x_q|, |y_p - y_q|)$$\n\n**Inégalité qui les relie :**\nCes distances sont reliées par la propriété suivante [Source: TAI_Chap1_Pt2.pdf, Page: 10] :\n$$d_{\\text{inf}}(P,Q) \\le d_2(P,Q) \\le d_1(P,Q)$$",
+      "case_passed": false,
+      "notes": [
+        "FAIL: Answer missing essential ground truth keywords"
+      ],
+      "latency_ms": 3502.47,
+      "citations": [
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 12,
+          "chunk_index": 11,
+          "token_count": 27,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.655118+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 10,
+          "chunk_index": 9,
+          "token_count": 289,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.654726+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 27,
+          "chunk_index": 29,
+          "token_count": 9,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.658900+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 11,
+          "chunk_index": 10,
+          "token_count": 52,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.654961+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 17,
+          "chunk_index": 16,
+          "token_count": 353,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.657016+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "TC-07",
+      "category": "Semantic & Paraphrased",
+      "question": "What is the default stride value during image convolution and what effect does a larger stride have on the output feature map?",
+      "is_answerable": true,
+      "target_pages": [
+        26
+      ],
+      "evidence_found": true,
+      "hit_rank": 1,
+      "retrieved_pages": [
+        26,
+        17,
+        18,
+        16,
+        20
+      ],
+      "citation_matches": true,
+      "answer": "Based on the provided context, the default stride value during image convolution is **1** [Source: TAI_Chap1_Pt2.pdf, Page: 26]. \n\nA larger stride produces a **smaller feature map** (\"carte de caractéristique plus petite\") [Source: TAI_Chap1_Pt2.pdf, Page: 26].",
+      "case_passed": true,
+      "notes": [
+        "Accurately retrieved and synthesized grounded answer"
+      ],
+      "latency_ms": 3767.57,
+      "citations": [
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 26,
+          "chunk_index": 28,
+          "token_count": 90,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.658798+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 17,
+          "chunk_index": 16,
+          "token_count": 353,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.657016+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 18,
+          "chunk_index": 17,
+          "token_count": 89,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.657314+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 16,
+          "chunk_index": 15,
+          "token_count": 193,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.656323+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 20,
+          "chunk_index": 19,
+          "token_count": 30,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.657623+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "TC-08",
+      "category": "Semantic & Paraphrased",
+      "question": "De quelle manière peut-on résumer et dénombrer mathématiquement la distribution des intensités lumineuses ou couleurs dans un cliché numérique ?",
+      "is_answerable": true,
+      "target_pages": [
+        13
+      ],
+      "evidence_found": true,
+      "hit_rank": 3,
+      "retrieved_pages": [
+        7,
+        8,
+        13,
+        15,
+        14
+      ],
+      "citation_matches": true,
+      "answer": "Pour résumer et dénombrer la distribution des niveaux de gris (ou couleurs) dans une image numérique, on utilise **l'histogramme** [Source: TAI_Chap1_Pt2.pdf, Page: 13].\n\nMathématiquement, l'histogramme de l'image $I$ est une fonction $H$ définie sur l'ensemble des entiers naturels par :\n$$H(x) = \\text{Card}\\{P : I(P) = x\\}$$\n\nCette fonction traduit le nombre d'apparitions du niveau de gris (ou couleur) $x$ dans l'image $I$ et constitue un résumé simple, mais souvent suffisant, du contenu de l'image [Source: TAI_Chap1_Pt2.pdf, Page: 13].",
+      "case_passed": true,
+      "notes": [
+        "Accurately retrieved and synthesized grounded answer"
+      ],
+      "latency_ms": 17953.33,
+      "citations": [
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 7,
+          "chunk_index": 6,
+          "token_count": 59,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.653360+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 8,
+          "chunk_index": 7,
+          "token_count": 18,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.653507+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 13,
+          "chunk_index": 12,
+          "token_count": 145,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.655524+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 15,
+          "chunk_index": 14,
+          "token_count": 28,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.655785+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 14,
+          "chunk_index": 13,
+          "token_count": 10,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.655641+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "TC-09",
+      "category": "Citation Correctness",
+      "question": "Quelle est la formule mathématique exacte de l'ensemble des pixels constituant le voisinage d'ordre k d'un pixel P ?",
+      "is_answerable": true,
+      "target_pages": [
+        10
+      ],
+      "evidence_found": true,
+      "hit_rank": 2,
+      "retrieved_pages": [
+        13,
+        10,
+        17,
+        18,
+        16
+      ],
+      "citation_matches": true,
+      "answer": "La formule mathématique exacte de l'ensemble des pixels constituant le voisinage d'ordre $k$ d'un pixel $P$ est :\n\n$$V_k(P) = \\{ Q : 0 < d(P,Q) \\le k \\}$$\n\n[Source: TAI_Chap1_Pt2.pdf, Page: 10]",
+      "case_passed": false,
+      "notes": [
+        "FAIL: Answer missing essential ground truth keywords"
+      ],
+      "latency_ms": 10829.27,
+      "citations": [
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 13,
+          "chunk_index": 12,
+          "token_count": 145,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.655524+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 10,
+          "chunk_index": 9,
+          "token_count": 289,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.654726+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 17,
+          "chunk_index": 16,
+          "token_count": 353,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.657016+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 18,
+          "chunk_index": 17,
+          "token_count": 89,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.657314+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 16,
+          "chunk_index": 15,
+          "token_count": 193,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.656323+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "TC-10",
+      "category": "Citation Correctness",
+      "question": "Quels sont les espaces colorimétriques mentionnés pour la représentation des couleurs dans les images ?",
+      "is_answerable": true,
+      "target_pages": [
+        7
+      ],
+      "evidence_found": true,
+      "hit_rank": 1,
+      "retrieved_pages": [
+        7,
+        8,
+        12,
+        20,
+        27
+      ],
+      "citation_matches": true,
+      "answer": "Les espaces colorimétriques mentionnés pour la représentation des couleurs dans les images sont :\n* RVB\n* XYZ\n* Luv\n* Lab\n* HSL\n\n[Source: TAI_Chap1_Pt2.pdf, Page: 7]",
+      "case_passed": true,
+      "notes": [
+        "Accurately retrieved and synthesized grounded answer"
+      ],
+      "latency_ms": 15285.0,
+      "citations": [
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 7,
+          "chunk_index": 6,
+          "token_count": 59,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.653360+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 8,
+          "chunk_index": 7,
+          "token_count": 18,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.653507+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 12,
+          "chunk_index": 11,
+          "token_count": 27,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.655118+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 20,
+          "chunk_index": 19,
+          "token_count": 30,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.657623+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 27,
+          "chunk_index": 29,
+          "token_count": 9,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.658900+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "TC-11",
+      "category": "Hallucination Prevention",
+      "question": "Comment configurer les couches d'attention multi-têtes dans un Vision Transformer (ViT) pour la classification d'images ?",
+      "is_answerable": false,
+      "target_pages": [],
+      "evidence_found": true,
+      "hit_rank": null,
+      "retrieved_pages": [
+        20,
+        19,
+        18,
+        21,
+        22
+      ],
+      "citation_matches": false,
+      "answer": "I cannot answer this question based on the provided documents.",
+      "case_passed": false,
+      "notes": [
+        "FAIL: Hallucinated or accepted ungrounded query"
+      ],
+      "latency_ms": 11048.26,
+      "citations": [
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 20,
+          "chunk_index": 19,
+          "token_count": 30,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.657623+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 19,
+          "chunk_index": 18,
+          "token_count": 30,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.657475+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 18,
+          "chunk_index": 17,
+          "token_count": 89,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.657314+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 21,
+          "chunk_index": 20,
+          "token_count": 18,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.657754+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 22,
+          "chunk_index": 21,
+          "token_count": 18,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.657868+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "TC-12",
+      "category": "Hallucination Prevention",
+      "question": "Quelle est la vitesse d'obturation optimale recommandée pour la photographie astronomique nocturne ?",
+      "is_answerable": false,
+      "target_pages": [],
+      "evidence_found": true,
+      "hit_rank": null,
+      "retrieved_pages": [
+        14,
+        27,
+        23,
+        25,
+        11
+      ],
+      "citation_matches": false,
+      "answer": "I cannot answer this question based on the provided documents.",
+      "case_passed": false,
+      "notes": [
+        "FAIL: Hallucinated or accepted ungrounded query"
+      ],
+      "latency_ms": 11605.26,
+      "citations": [
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 14,
+          "chunk_index": 13,
+          "token_count": 10,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.655641+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 27,
+          "chunk_index": 29,
+          "token_count": 9,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.658900+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 23,
+          "chunk_index": 23,
+          "token_count": 23,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.658071+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 25,
+          "chunk_index": 27,
+          "token_count": 27,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.658479+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 11,
+          "chunk_index": 10,
+          "token_count": 52,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.654961+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "TC-13",
+      "category": "Hallucination Prevention",
+      "question": "Quel algorithme d'optimisation comme Adam ou RMSProp est préconisé pour l'apprentissage du réseau dans le chapitre ?",
+      "is_answerable": false,
+      "target_pages": [],
+      "evidence_found": true,
+      "hit_rank": null,
+      "retrieved_pages": [
+        25,
+        28,
+        24,
+        17,
+        23
+      ],
+      "citation_matches": false,
+      "answer": "I cannot answer this question based on the provided documents.",
+      "case_passed": false,
+      "notes": [
+        "FAIL: Hallucinated or accepted ungrounded query"
+      ],
+      "latency_ms": 2296.76,
+      "citations": [
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 25,
+          "chunk_index": 27,
+          "token_count": 27,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.658479+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 28,
+          "chunk_index": 30,
+          "token_count": 193,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.659474+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 24,
+          "chunk_index": 25,
+          "token_count": 26,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.658264+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 17,
+          "chunk_index": 16,
+          "token_count": 353,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.657016+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 23,
+          "chunk_index": 23,
+          "token_count": 23,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.658071+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "TC-14",
+      "category": "Edge Cases",
+      "question": "résolution",
+      "is_answerable": true,
+      "target_pages": [
+        5,
+        4
+      ],
+      "evidence_found": true,
+      "hit_rank": 1,
+      "retrieved_pages": [
+        5,
+        1,
+        4,
+        25,
+        12
+      ],
+      "citation_matches": true,
+      "answer": "D'après les documents fournis, la **résolution** est définie selon les éléments suivants :\n\n* **Résolution d'une image :** C'est le nombre de pixels que contient l'image par pouce [Source: TAI_Chap1_Pt2.pdf, Page: 5].\n* **Unité d'expression :** Elle est exprimée en \"PPP\" (points par pouce) ou DPI (*dots per inch*) [Source: TAI_Chap1_Pt2.pdf, Page: 5] (1 pouce équivalant à 2,54 centimètres [Source: TAI_Chap1_Pt2.pdf, Page: 5]).\n* **Résolution spatiale / Dimension d'une image :** Elle est notée $(H \\times w)$ et représente le nombre de pixels composant l'image [Source: TAI_Chap1_Pt2.pdf, Page: 5].\n* **Rôle dans les images Bitmap :** La résolution d'une image est l'une des deux variables qui caractérisent une image Bitmap (la seconde étant la couleur des pixels) [Source: TAI_Chap1_Pt2.pdf, Page: 4].",
+      "case_passed": true,
+      "notes": [
+        "Accurately retrieved and synthesized grounded answer"
+      ],
+      "latency_ms": 14385.4,
+      "citations": [
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 5,
+          "chunk_index": 4,
+          "token_count": 90,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.652760+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 1,
+          "chunk_index": 0,
+          "token_count": 41,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.650954+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 4,
+          "chunk_index": 3,
+          "token_count": 33,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.652434+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 25,
+          "chunk_index": 27,
+          "token_count": 27,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.658479+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 12,
+          "chunk_index": 11,
+          "token_count": 27,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.655118+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "TC-15",
+      "category": "Edge Cases",
+      "question": "Quel est le débit binaire et le taux de compression exact recommandé pour une vidéo encodée en MPEG-4 ?",
+      "is_answerable": false,
+      "target_pages": [],
+      "evidence_found": true,
+      "hit_rank": null,
+      "retrieved_pages": [
+        6,
+        25,
+        19,
+        20,
+        14
+      ],
+      "citation_matches": false,
+      "answer": "I cannot answer this question based on the provided documents.",
+      "case_passed": false,
+      "notes": [
+        "FAIL: Hallucinated or accepted ungrounded query"
+      ],
+      "latency_ms": 17251.54,
+      "citations": [
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 6,
+          "chunk_index": 5,
+          "token_count": 90,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.653117+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 25,
+          "chunk_index": 27,
+          "token_count": 27,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.658479+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 19,
+          "chunk_index": 18,
+          "token_count": 30,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.657475+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 20,
+          "chunk_index": 19,
+          "token_count": 30,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.657623+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 14,
+          "chunk_index": 13,
+          "token_count": 10,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.655641+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "TC-16",
+      "category": "Edge Cases",
+      "question": "Quelle est la recette traditionnelle de la quiche lorraine avec lardons et crème fraîche ?",
+      "is_answerable": false,
+      "target_pages": [],
+      "evidence_found": true,
+      "hit_rank": null,
+      "retrieved_pages": [
+        27,
+        8
+      ],
+      "citation_matches": false,
+      "answer": "I cannot answer this question based on the provided documents.",
+      "case_passed": false,
+      "notes": [
+        "FAIL: Hallucinated or accepted ungrounded query"
+      ],
+      "latency_ms": 19228.0,
+      "citations": [
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 27,
+          "chunk_index": 29,
+          "token_count": 9,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.658900+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        },
+        {
+          "doc_id": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "source": "C:\\Users\\youne\\OneDrive\\Desktop\\projects\\ragFlow\\plan\\TAI_Chap1_Pt2.pdf",
+          "file_name": "TAI_Chap1_Pt2.pdf",
+          "page_number": 8,
+          "chunk_index": 7,
+          "token_count": 18,
+          "checksum": "3f47d749e2b8b916addc5f0141e8823b9aeb94a0ed71296a0d8789675b4f2d90",
+          "embedding_model": "BAAI/bge-small-en-v1.5",
+          "created_at": "2026-11-20T21:19:04.653507+00:00",
+          "tenant_id": "default",
+          "extra": {
+            "chunk_type": "text",
+            "section_title": ""
+          }
+        }
+      ]
+    }
+  ]
+}
