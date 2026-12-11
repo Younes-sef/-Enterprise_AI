@@ -63,6 +63,11 @@ class Settings(BaseSettings):
     ENABLE_CONTEXT_EXPANSION: bool = True
     CONTEXT_EXPANSION_WINDOW: int = 2
 
+    # --- FastAPI & Upload Service ---
+    UPLOAD_STORAGE_PATH: str = "./data/uploads"
+    API_HOST: str = "127.0.0.1"
+    API_PORT: int = 8000
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
@@ -80,6 +85,10 @@ class Settings(BaseSettings):
     @property
     def bm25_path(self) -> Path:
         return Path(self.BM25_STORAGE_PATH).resolve()
+
+    @property
+    def upload_path(self) -> Path:
+        return Path(self.UPLOAD_STORAGE_PATH).resolve()
 
 
 # Singleton instance for system-wide configuration
