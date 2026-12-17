@@ -18,14 +18,14 @@ LLMs, Retrieval-Augmented Generation (RAG), and AI agents.
 
 | Phase | Name | Status |
 |---|---|---|
-| 00 | Requirements & Architecture | COMPLETD |
+| 00 | Requirements & Architecture | Completed |
 | 01 | Basic RAG System | Completed |
 | 02 | Advanced Document Processing | Completed |
 | 03 | Advanced Retrieval Engine | Completed |
-| 04 | Agentic AI | Not Started |
-| 05 | Backend & Multi-user Architecture | Not Started |
-| 06 | Reliability & Performance | Not Started |
-| 07 | Evaluation & Observability | Not Started |
+| 04 | Application Layer (FastAPI + CLI Service) | Completed |
+| 05 | Frontend UI & Multi-user Architecture | Not Started |
+| 06 | Agentic AI | Not Started |
+| 07 | Reliability, Evaluation & Observability | Not Started |
 | 08 | Production Deployment & Scaling | Not Started |
 
 ## Engineering Workflow

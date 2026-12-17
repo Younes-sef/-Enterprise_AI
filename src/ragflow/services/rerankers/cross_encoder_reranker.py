@@ -15,6 +15,7 @@ from __future__ import annotations
 import math
 import re
 import socket
+import threading
 import time
 from pathlib import Path
 from typing import List, Optional, Sequence
@@ -100,6 +101,7 @@ class CrossEncoderReranker(Reranker):
 
         self._encoder = None
         self._onnx_unavailable = False
+        self._encoder_lock = threading.RLock()
 
     def warmup(self) -> float:
         """Initialize the ONNX model and run a minimal warmup pass, returning elapsed ms."""
@@ -131,40 +133,46 @@ class CrossEncoderReranker(Reranker):
         if self._encoder is not None:
             return self._encoder
 
-        try:
-            from fastembed.rerank.cross_encoder import TextCrossEncoder
+        with self._encoder_lock:
+            if not self.use_onnx or self._onnx_unavailable:
+                return None
+            if self._encoder is not None:
+                return self._encoder
 
-            specific_path = str(self.model_path) if self.model_path else None
-
-            # 1. Try local cache / explicit path first with zero network overhead
             try:
-                self._encoder = TextCrossEncoder(
-                    model_name=self.model_name,
-                    specific_model_path=specific_path,
-                    local_files_only=True,
-                )
-                logger.info(f"CrossEncoderReranker: Loaded cached ONNX model '{self.model_name}'")
-                return self._encoder
-            except Exception:
-                pass
+                from fastembed.rerank.cross_encoder import TextCrossEncoder
 
-            # 2. Download only if huggingface.co is reachable
-            if specific_path is None and _has_hf_connectivity():
-                self._encoder = TextCrossEncoder(
-                    model_name=self.model_name,
-                    local_files_only=False,
-                )
-                logger.info(f"CrossEncoderReranker: Downloaded and loaded ONNX model '{self.model_name}'")
-                return self._encoder
+                specific_path = str(self.model_path) if self.model_path else None
 
-            raise RuntimeError(f"ONNX model '{self.model_name}' not cached locally and network unavailable")
-        except Exception as e:
-            self._onnx_unavailable = True
-            logger.warning(
-                f"CrossEncoderReranker: ONNX model '{self.model_name}' unavailable ({e}). "
-                "Using lexical fallback scorer."
-            )
-            return None
+                # 1. Try local cache / explicit path first with zero network overhead
+                try:
+                    self._encoder = TextCrossEncoder(
+                        model_name=self.model_name,
+                        specific_model_path=specific_path,
+                        local_files_only=True,
+                    )
+                    logger.info(f"CrossEncoderReranker: Loaded cached ONNX model '{self.model_name}'")
+                    return self._encoder
+                except Exception:
+                    pass
+
+                # 2. Download only if huggingface.co is reachable
+                if specific_path is None and _has_hf_connectivity():
+                    self._encoder = TextCrossEncoder(
+                        model_name=self.model_name,
+                        local_files_only=False,
+                    )
+                    logger.info(f"CrossEncoderReranker: Downloaded and loaded ONNX model '{self.model_name}'")
+                    return self._encoder
+
+                raise RuntimeError(f"ONNX model '{self.model_name}' not cached locally and network unavailable")
+            except Exception as e:
+                self._onnx_unavailable = True
+                logger.warning(
+                    f"CrossEncoderReranker: ONNX model '{self.model_name}' unavailable ({e}). "
+                    "Using lexical fallback scorer."
+                )
+                return None
 
     def score_pair(self, query: str, content: str) -> float:
         """Compute relevance logit for a single (query, content) pair."""

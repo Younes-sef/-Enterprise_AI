@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from ragflow.config import Settings, settings as default_settings
 from ragflow.core.models import RAGResponse
-from ragflow.runtime import RagRuntime, create_runtime
+from ragflow.runtime import RagRuntime, RuntimeClosedError, create_runtime
 from ragflow.services.security.validator import SecurityError
 
 _UPLOAD_CHUNK_BYTES = 65536
@@ -105,22 +105,30 @@ def create_app(
         return {"status": "ok"}
 
     @application.get("/ready")
-    def ready(request: Request) -> Dict[str, str]:
-        """Verify shared runtime initialization and readiness."""
-        _get_ready_runtime(request)
+    def ready(request: Request) -> Dict[str, Any]:
+        """Verify shared runtime initialization, readiness, and degraded-index visibility."""
+        runtime = _get_ready_runtime(request)
+        if runtime.is_degraded:
+            return {"status": "degraded", "reason": runtime._degraded_reason}
         return {"status": "ready"}
 
     @application.get("/info")
     def info(request: Request) -> Dict[str, Any]:
         """Return active model, provider, configuration, and chunk count."""
         runtime = _get_ready_runtime(request)
-        return runtime.info()
+        try:
+            return runtime.info()
+        except RuntimeClosedError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     @application.get("/documents", response_model=DocumentListResponse)
     def list_documents(request: Request) -> DocumentListResponse:
         """List currently indexed documents with IDs, filenames, checksums, and chunk counts."""
         runtime = _get_ready_runtime(request)
-        docs = [DocumentSummary(**d) for d in runtime.list_documents()]
+        try:
+            docs = [DocumentSummary(**d) for d in runtime.list_documents()]
+        except RuntimeClosedError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
         return DocumentListResponse(documents=docs, total_documents=len(docs))
 
     @application.post("/ingest", response_model=IngestResponse)
@@ -175,6 +183,8 @@ def create_app(
             )
         except HTTPException:
             raise
+        except RuntimeClosedError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
         except (SecurityError, ValueError, FileNotFoundError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         finally:
@@ -195,7 +205,10 @@ def create_app(
         cleaned_question = payload.question.strip()
         if not cleaned_question:
             raise HTTPException(status_code=400, detail="Question must not be empty.")
-        return runtime.query(cleaned_question)
+        try:
+            return runtime.query(cleaned_question)
+        except RuntimeClosedError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     return application
 

@@ -504,3 +504,174 @@ def test_real_qdrant_local_lock_release_and_restart(tmp_path: Path):
         q = client2.post("/query", json={"question": "What is the persistent lock recovery token?"})
         assert q.status_code == 200
         assert q.json()["evidence_found"] is True
+
+
+# =============================================================================
+# 5. Failure Modes, Dual-Index Parity, Graceful Shutdown & CLI Lock Handling
+# =============================================================================
+
+
+def test_runtime_compensating_recovery_on_new_doc_bm25_failure(tmp_path: Path, monkeypatch):
+    cfg = _make_settings(tmp_path)
+    factory, _embedder, store, bm25, _reranker = _mock_runtime_factory(tmp_path, settings_override=cfg)
+    runtime = factory(allowed_base_dir=tmp_path)
+
+    sample = tmp_path / "new_doc.txt"
+    sample.write_text("Compensating cleanup verification document.", encoding="utf-8")
+
+    def fail_save(*_args, **_kwargs):
+        raise OSError("Simulated disk full on BM25 save")
+
+    monkeypatch.setattr(bm25, "save", fail_save)
+
+    with pytest.raises(OSError, match="Simulated disk full"):
+        runtime.ingest_file(sample)
+
+    # New document failure purged partial Qdrant & BM25 state cleanly (not degraded)
+    assert len(store.chunks) == 0
+    assert len(bm25.chunks) == 0
+    assert runtime.is_degraded is False
+    parity = runtime.check_index_parity()
+    assert parity["in_sync"] is True
+    runtime.close()
+
+
+def test_runtime_marks_degraded_on_update_after_qdrant_commit_and_repairs_on_reingest(
+    tmp_path: Path, monkeypatch
+):
+    cfg = _make_settings(tmp_path)
+    factory, _embedder, store, bm25, _reranker = _mock_runtime_factory(tmp_path, settings_override=cfg)
+    app = create_app(runtime_factory=factory)
+
+    with TestClient(app) as client:
+        # 1. Initial multi-chunk doc (header + text => 2 chunks)
+        v1 = b"# Release Alpha\n\nInitial version one content."
+        r1 = client.post("/ingest", files={"file": ("app_spec.md", v1, "text/markdown")})
+        assert r1.status_code == 200
+        doc_id = r1.json()["doc_id"]
+
+        # 2. Modify to 4 chunks so Qdrant commits v2, then fail BM25 indexing after purge
+        v2 = b"# Release Beta\n\nParagraph one.\n\n## Section Two\n\nParagraph two."
+        orig_index = bm25.index_chunks
+
+        def fail_index(*_args, **_kwargs):
+            raise RuntimeError("BM25 indexing failure mid-update")
+
+        monkeypatch.setattr(bm25, "index_chunks", fail_index)
+        with pytest.raises(RuntimeError, match="BM25 indexing failure"):
+            client.post("/ingest", files={"file": ("app_spec.md", v2, "text/markdown")})
+
+        ready = client.get("/ready").json()
+        assert ready["status"] == "degraded"
+        info = client.get("/info").json()
+        assert info["status"] == "degraded"
+        assert info["degraded"] is True
+        assert info["index_in_sync"] is False
+        assert any(
+            m["doc_id"] == doc_id and m["qdrant_chunks"] == 4 and m["bm25_chunks"] == 0
+            for m in info["mismatched_docs"]
+        )
+
+        # 3. Repair via clean re-ingestion -> parity & status return to ready
+        monkeypatch.setattr(bm25, "index_chunks", orig_index)
+        r3 = client.post("/ingest", files={"file": ("app_spec.md", v2, "text/markdown")})
+        assert r3.status_code == 200
+        info_after = client.get("/info").json()
+        assert info_after["status"] == "ready"
+        assert info_after["degraded"] is False
+        assert info_after["index_in_sync"] is True
+        assert info_after["qdrant_points"] == info_after["indexed_chunks"]
+
+
+def test_runtime_skips_unchanged_only_when_both_stores_agree(tmp_path: Path):
+    cfg = _make_settings(tmp_path)
+    factory, _embedder, store, bm25, _reranker = _mock_runtime_factory(tmp_path, settings_override=cfg)
+    runtime = factory(allowed_base_dir=tmp_path)
+
+    doc = tmp_path / "parity.txt"
+    doc.write_text("Dual-store parity check text.", encoding="utf-8")
+
+    first = runtime.ingest_file(doc)
+    assert first.skipped_unchanged is False
+    assert len(store.chunks) == 1
+
+    # Simulate vector store losing chunks for doc_id while BM25 still keeps checksum
+    store.chunks.clear()
+    repaired = runtime.ingest_file(doc)
+    assert repaired.skipped_unchanged is False
+    assert len(store.chunks) == 1
+    assert runtime.check_index_parity()["in_sync"] is True
+    runtime.close()
+
+
+def test_runtime_graceful_shutdown_drains_inflight_query(tmp_path: Path):
+    import threading
+
+    cfg = _make_settings(tmp_path)
+    factory, _embedder, store, _bm25, _reranker = _mock_runtime_factory(tmp_path, settings_override=cfg)
+    runtime = factory()
+
+    started = threading.Event()
+    release_query = threading.Event()
+    orig_query = runtime.rag_pipeline.query
+
+    def slow_query(q: str):
+        started.set()
+        release_query.wait(timeout=5)
+        return orig_query(q)
+
+    runtime.rag_pipeline.query = slow_query  # type: ignore[method-assign]
+
+    query_result = {}
+
+    def reader():
+        query_result["resp"] = runtime.query("test draining")
+
+    t_reader = threading.Thread(target=reader)
+    t_closer = threading.Thread(target=runtime.close)
+    try:
+        t_reader.start()
+        assert started.wait(timeout=5)
+
+        # Start shutdown while reader is active in read_lock()
+        t_closer.start()
+        deadline = time.perf_counter() + 2.0
+        while runtime.is_ready and time.perf_counter() < deadline:
+            time.sleep(0.005)
+        assert runtime.is_ready is False
+        assert store.closed is False
+
+        # New operations must reject immediately during draining
+        with pytest.raises(RuntimeError, match="shutting down"):
+            runtime.query("new query during shutdown")
+    finally:
+        release_query.set()
+        if t_reader.is_alive():
+            t_reader.join(timeout=5)
+        if t_closer.is_alive():
+            t_closer.join(timeout=5)
+
+    assert query_result["resp"].evidence_found is False
+    assert store.closed is True
+
+
+def test_cli_reports_actionable_qdrant_lock_error(tmp_path: Path, capsys):
+    cfg = _make_settings(tmp_path)
+    doc = tmp_path / "lock_test.txt"
+    doc.write_text("Hello world", encoding="utf-8")
+
+    def locked_factory(**_kwargs):
+        raise RuntimeError(
+            "Storage folder ./data/qdrant_storage is already accessed by another instance of Qdrant client."
+        )
+
+    rc_ingest = cli_main(["ingest", str(doc)], runtime_factory=locked_factory, app_settings=cfg)
+    assert rc_ingest == 1
+    assert "locked by another process" in capsys.readouterr().err
+
+    rc_query = cli_main(["query", "test"], runtime_factory=locked_factory, app_settings=cfg)
+    assert rc_query == 1
+    assert "locked by another process" in capsys.readouterr().err
+
+    bad_mode_cfg = _make_settings(tmp_path, VECTOR_STORE_MODE="remote")
+    assert cli_main(["serve"], app_settings=bad_mode_cfg) == 1

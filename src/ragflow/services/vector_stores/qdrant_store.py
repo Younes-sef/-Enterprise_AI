@@ -219,3 +219,46 @@ class QdrantLocalStore(VectorStore):
             )
 
         return retrieval_results
+
+    def count_document_chunks(self, doc_id: str) -> int:
+        """Count vectors currently stored in Qdrant for a specific doc_id."""
+        self._ensure_open()
+        count_filter = qmodels.Filter(
+            must=[
+                qmodels.FieldCondition(
+                    key="metadata.doc_id",
+                    match=qmodels.MatchValue(value=doc_id),
+                )
+            ]
+        )
+        return int(
+            self.client.count(
+                collection_name=self.collection_name,
+                count_filter=count_filter,
+                exact=True,
+            ).count
+        )
+
+    def get_doc_chunk_counts(self, scroll_batch_size: int = 500) -> dict[str, int]:
+        """Return per-document vector counts across the collection via paginated scroll."""
+        self._ensure_open()
+        counts: dict[str, int] = {}
+        offset = None
+        while True:
+            points, next_offset = self.client.scroll(
+                collection_name=self.collection_name,
+                limit=scroll_batch_size,
+                offset=offset,
+                with_payload=["metadata.doc_id"],
+                with_vectors=False,
+            )
+            for point in points:
+                payload = point.payload or {}
+                meta = payload.get("metadata") or {}
+                doc_id = meta.get("doc_id")
+                if doc_id:
+                    counts[doc_id] = counts.get(doc_id, 0) + 1
+            if next_offset is None or not points:
+                break
+            offset = next_offset
+        return counts

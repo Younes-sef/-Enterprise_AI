@@ -6,6 +6,7 @@ and the calibrated Evidence Gate.
 """
 from __future__ import annotations
 
+import threading
 import time
 from typing import Optional
 
@@ -41,17 +42,30 @@ class AdvancedRAGPipeline:
     ):
         self.retrieval_engine = retrieval_engine or HybridRetrievalEngine()
         self.llm_client = llm_client if llm_client is not None else get_llm_client()
-        self.last_retrieval_output: Optional[HybridRetrievalOutput] = None
+        self._thread_local = threading.local()
+
+    @property
+    def last_retrieval_output(self) -> Optional[HybridRetrievalOutput]:
+        """Thread-local retrieval telemetry from the latest query on the calling thread."""
+        return getattr(self._thread_local, "retrieval_output", None)
 
     def query(self, user_query: str) -> RAGResponse:
         """
         Execute end-to-end RAG query with calibrated evidence gating and expanded context.
         """
+        response, _ = self.query_with_details(user_query)
+        return response
+
+    def query_with_details(self, user_query: str) -> tuple[RAGResponse, HybridRetrievalOutput]:
+        """
+        Execute end-to-end RAG query and return both the RAGResponse and request-local
+        HybridRetrievalOutput without cross-thread mutable telemetry races.
+        """
         t0 = time.perf_counter()
 
         # Step 1: Hybrid Retrieval + Fusion + Re-ranking + Evidence Gate + Context Expansion
         retrieval_out: HybridRetrievalOutput = self.retrieval_engine.retrieve(user_query)
-        self.last_retrieval_output = retrieval_out
+        self._thread_local.retrieval_output = retrieval_out
 
         # Step 2: Evidence Gate Short-Circuit Check
         if not retrieval_out.evidence_found or not retrieval_out.results:
@@ -60,7 +74,7 @@ class AdvancedRAGPipeline:
                 f"AdvancedRAG: Fast Evidence Gate refusal for '{user_query[:50]}' "
                 f"in {latency:.1f}ms (Top logit: {retrieval_out.top_score:.2f})"
             )
-            return RAGResponse(
+            response = RAGResponse(
                 query=user_query,
                 answer=NO_EVIDENCE_ANSWER,
                 citations=[],
@@ -69,6 +83,7 @@ class AdvancedRAGPipeline:
                 telemetry=TokenTelemetry(latency_ms=round(latency, 2)),
                 evidence_found=False,
             )
+            return response, retrieval_out
 
         # Step 3 & 4: Context Assembly & Prompt Construction
         formatted_context, citations, context_used = build_grounded_context(retrieval_out.results)
@@ -84,7 +99,7 @@ class AdvancedRAGPipeline:
         total_latency = (time.perf_counter() - t0) * 1000
         telemetry.latency_ms = round(total_latency, 2)
 
-        return RAGResponse(
+        response = RAGResponse(
             query=user_query,
             answer=answer,
             citations=citations,
@@ -93,3 +108,4 @@ class AdvancedRAGPipeline:
             telemetry=telemetry,
             evidence_found=True,
         )
+        return response, retrieval_out

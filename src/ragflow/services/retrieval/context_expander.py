@@ -7,6 +7,7 @@ chunks into a coherent context unit.
 """
 from __future__ import annotations
 
+import threading
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 from loguru import logger
 from ragflow.config import settings
@@ -38,28 +39,30 @@ class SiblingWindowContextExpander(ContextExpander):
         )
         self._cached_registry_sig: Optional[Tuple[int, Tuple[Tuple[str, int], ...]]] = None
         self._cached_doc_index_map: Optional[Dict[str, Dict[int, DocumentChunk]]] = None
+        self._lock = threading.RLock()
 
     def _get_doc_index_map(
         self, chunk_registry: Dict[str, DocumentChunk]
     ) -> Dict[str, Dict[int, DocumentChunk]]:
         """Return cached doc_id -> {chunk_index: DocumentChunk} map if registry is unchanged."""
-        signature = (
-            id(chunk_registry),
-            tuple((cid, id(chunk)) for cid, chunk in chunk_registry.items()),
-        )
-        if self._cached_registry_sig == signature and self._cached_doc_index_map is not None:
-            return self._cached_doc_index_map
+        with self._lock:
+            signature = (
+                id(chunk_registry),
+                tuple((cid, id(chunk)) for cid, chunk in chunk_registry.items()),
+            )
+            if self._cached_registry_sig == signature and self._cached_doc_index_map is not None:
+                return self._cached_doc_index_map
 
-        doc_index_map: Dict[str, Dict[int, DocumentChunk]] = {}
-        for chunk in chunk_registry.values():
-            d_id = chunk.metadata.doc_id
-            if d_id not in doc_index_map:
-                doc_index_map[d_id] = {}
-            doc_index_map[d_id][chunk.metadata.chunk_index] = chunk
+            doc_index_map: Dict[str, Dict[int, DocumentChunk]] = {}
+            for chunk in chunk_registry.values():
+                d_id = chunk.metadata.doc_id
+                if d_id not in doc_index_map:
+                    doc_index_map[d_id] = {}
+                doc_index_map[d_id][chunk.metadata.chunk_index] = chunk
 
-        self._cached_registry_sig = signature
-        self._cached_doc_index_map = doc_index_map
-        return doc_index_map
+            self._cached_registry_sig = signature
+            self._cached_doc_index_map = doc_index_map
+            return doc_index_map
 
     def expand(
         self,

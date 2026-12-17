@@ -607,3 +607,72 @@ def test_hybrid_engine_reranking_toggle_bypass(tmp_path: Path):
     out_fail = engine_fail.retrieve("unrelated topic")
     assert out_fail.evidence_found is False
     assert out_fail.rerank_latency_ms == 0.0
+
+
+def test_sibling_window_concurrent_cache_rebuild_is_thread_safe():
+    from concurrent.futures import ThreadPoolExecutor
+
+    expander = SiblingWindowContextExpander(window_size=1)
+    chunks = [_make_chunk("docRace", i, f"Slide {i} text", page_number=i + 1) for i in range(6)]
+    registry = {c.chunk_id: c for c in chunks}
+
+    def worker(idx: int):
+        target = chunks[idx % len(chunks)]
+        return expander.expand([RerankedResult(chunk=target, similarity_score=0.9)], chunk_registry=registry)
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        results = list(pool.map(worker, range(24)))
+
+    assert len(results) == 24
+    assert all(len(res) == 1 and res[0].is_expanded for res in results)
+
+
+def test_advanced_rag_pipeline_retrieval_output_is_thread_local():
+    import threading
+    from ragflow.pipelines.advanced_rag import AdvancedRAGPipeline
+    from ragflow.services.llms.mock_llm import MockLLMClient
+    from ragflow.services.retrieval.hybrid_engine import HybridRetrievalOutput
+
+    c1 = _make_chunk("docTL", 0, "Medical DICOM imaging data.")
+
+    class StubEngine:
+        def retrieve(self, query: str):
+            score = 5.0 if "accept" in query else -8.0
+            res = [RerankedResult(chunk=c1, similarity_score=0.9, rerank_score=score)] if score > 0 else []
+            return HybridRetrievalOutput(
+                results=res,
+                evidence_found=score > 0,
+                top_score=score,
+            )
+
+    pipeline = AdvancedRAGPipeline(retrieval_engine=StubEngine(), llm_client=MockLLMClient())  # type: ignore[arg-type]
+    barrier = threading.Barrier(2)
+    observed = {}
+
+    def run_accept():
+        resp, out = pipeline.query_with_details("accept query")
+        barrier.wait(timeout=5)
+        observed["accept"] = (
+            resp.evidence_found,
+            out.top_score,
+            pipeline.last_retrieval_output.top_score if pipeline.last_retrieval_output else None,
+        )
+
+    def run_reject():
+        resp, out = pipeline.query_with_details("reject query")
+        barrier.wait(timeout=5)
+        observed["reject"] = (
+            resp.evidence_found,
+            out.top_score,
+            pipeline.last_retrieval_output.top_score if pipeline.last_retrieval_output else None,
+        )
+
+    t1 = threading.Thread(target=run_accept)
+    t2 = threading.Thread(target=run_reject)
+    t1.start()
+    t2.start()
+    t1.join(timeout=5)
+    t2.join(timeout=5)
+
+    assert observed["accept"] == (True, 5.0, 5.0)
+    assert observed["reject"] == (False, -8.0, -8.0)

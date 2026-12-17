@@ -1,3 +1,5 @@
+import os
+import threading
 from typing import List, Sequence
 from fastembed import TextEmbedding
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential_jitter
@@ -5,18 +7,30 @@ from ragflow.config import settings
 from ragflow.interfaces.contracts import EmbeddingService
 
 
+def _default_embed_threads() -> int:
+    """Cap small-query embedding ONNX threads to avoid contention with cross-encoder ORT pools."""
+    return min(4, os.cpu_count() or 4)
+
+
 class FastEmbedService(EmbeddingService):
     """Local embedding service powered by FastEmbed (ONNX runtime) with Tenacity retry resilience."""
 
-    def __init__(self, model_name: str | None = None):
+    def __init__(self, model_name: str | None = None, threads: int | None = None):
         self.model_name = model_name or settings.EMBEDDING_MODEL_NAME
-        # Lazy model load on first call
+        self.threads = threads if threads is not None else _default_embed_threads()
+        # Lazy model load on first call (thread-safe double-checked locking)
         self._model: TextEmbedding | None = None
+        self._model_lock = threading.RLock()
 
     @property
     def model(self) -> TextEmbedding:
         if self._model is None:
-            self._model = TextEmbedding(model_name=self.model_name)
+            with self._model_lock:
+                if self._model is None:
+                    self._model = TextEmbedding(
+                        model_name=self.model_name,
+                        threads=self.threads,
+                    )
         return self._model
 
     @retry(

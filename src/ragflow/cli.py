@@ -51,6 +51,26 @@ def _build_parser(cfg: Settings) -> argparse.ArgumentParser:
     return parser
 
 
+def _is_qdrant_lock_error(exc: Exception) -> bool:
+    """Detect SQLite/portalocker contention when another process holds Qdrant Local storage."""
+    msg = str(exc).lower()
+    lock_markers = (
+        "already accessed by another instance",
+        "portalocker",
+        "lock",
+    )
+    return isinstance(exc, BlockingIOError) or any(marker in msg for marker in lock_markers)
+
+
+def _format_cli_error(action: str, exc: Exception) -> str:
+    if _is_qdrant_lock_error(exc):
+        return (
+            f"Error: Qdrant local storage is locked by another process during {action} "
+            "(for example, 'ragflow serve'). Stop the running server or use the HTTP API instead."
+        )
+    return f"{action} failed: {exc}"
+
+
 def _cmd_ingest(path_str: str, runtime_factory: Callable[..., object], cfg: Settings) -> int:
     target = Path(path_str).resolve()
     if not target.exists():
@@ -81,7 +101,7 @@ def _cmd_ingest(path_str: str, runtime_factory: Callable[..., object], cfg: Sett
         print(f"Ingestion failed: {exc}", file=sys.stderr)
         return 1
     except Exception as exc:
-        print(f"Unexpected ingestion error: {exc}", file=sys.stderr)
+        print(_format_cli_error("Ingestion", exc), file=sys.stderr)
         return 1
 
 
@@ -104,7 +124,7 @@ def _cmd_query(
         ) as runtime:
             resp = runtime.query(cleaned)
     except Exception as exc:
-        print(f"Query failed: {exc}", file=sys.stderr)
+        print(_format_cli_error("Query", exc), file=sys.stderr)
         return 1
 
     print(f"Evidence Found: {resp.evidence_found}")
@@ -125,6 +145,13 @@ def _cmd_query(
 def _cmd_serve(host: str, port: int, cfg: Settings) -> int:
     if port <= 0 or port > 65535:
         print(f"Error: invalid port {port}. Must be between 1 and 65535.", file=sys.stderr)
+        return 1
+    if cfg.VECTOR_STORE_MODE.lower() != "local":
+        print(
+            f"Error: unsupported VECTOR_STORE_MODE '{cfg.VECTOR_STORE_MODE}'. "
+            "Only 'local' Qdrant storage is implemented in Phase 04.",
+            file=sys.stderr,
+        )
         return 1
 
     import uvicorn
