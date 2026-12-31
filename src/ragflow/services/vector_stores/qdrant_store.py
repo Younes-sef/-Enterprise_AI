@@ -2,12 +2,13 @@ import atexit
 import os
 import threading
 from pathlib import Path
-from typing import List, Sequence
+from typing import List, Optional, Sequence
 from qdrant_client import QdrantClient
 from qdrant_client.http import models as qmodels
 from ragflow.config import settings
 from ragflow.core.models import ChunkMetadata, DocumentChunk, RetrievalResult
 from ragflow.interfaces.contracts import VectorStore
+from ragflow.services.security.scope import AccessScope
 
 
 class QdrantLocalStore(VectorStore):
@@ -184,17 +185,55 @@ class QdrantLocalStore(VectorStore):
             )
         return len(stale_ids)
 
+    @staticmethod
+    def _build_access_filter(access_scope: AccessScope) -> qmodels.Filter:
+        shared_conds = [
+            qmodels.FieldCondition(
+                key="metadata.extra.visibility",
+                match=qmodels.MatchValue(value="shared"),
+            ),
+            # Preserve legacy CLI/Phase 01-04 chunks lacking metadata.extra.visibility
+            qmodels.IsEmptyCondition(
+                is_empty=qmodels.PayloadField(key="metadata.extra.visibility")
+            ),
+        ]
+        if access_scope.scope == "shared":
+            return qmodels.Filter(should=shared_conds)
+
+        user_id = access_scope.user_id or "__none__"
+        private_filter = qmodels.Filter(
+            must=[
+                qmodels.FieldCondition(
+                    key="metadata.extra.visibility",
+                    match=qmodels.MatchValue(value="private"),
+                ),
+                qmodels.FieldCondition(
+                    key="metadata.tenant_id",
+                    match=qmodels.MatchValue(value=user_id),
+                ),
+            ]
+        )
+        if access_scope.scope == "private":
+            return private_filter
+
+        return qmodels.Filter(should=[*shared_conds, private_filter])
+
     def search(
         self,
         query_vector: List[float],
         top_k: int = 5,
         score_threshold: float = 0.0,
+        access_scope: Optional[AccessScope] = None,
     ) -> List[RetrievalResult]:
-        """Execute vector similarity search with threshold filtering."""
+        """Execute vector similarity search with threshold filtering and optional access scope."""
         self._ensure_open()
+        query_filter = (
+            self._build_access_filter(access_scope) if access_scope is not None else None
+        )
         results = self.client.query_points(
             collection_name=self.collection_name,
             query=query_vector,
+            query_filter=query_filter,
             limit=top_k,
             score_threshold=score_threshold if score_threshold > 0.0 else None,
             with_payload=True,

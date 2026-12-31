@@ -35,8 +35,10 @@ class Settings(BaseSettings):
     LLM_PROVIDER: str = "mock"
     GEMINI_API_KEY: str = ""
     OPENAI_API_KEY: str = ""
-    LLM_MODEL_NAME: str = "gemini-1.5-flash"
+    LLM_MODEL_NAME: str = "gemini-3.1-flash-lite"
     LLM_TEMPERATURE: float = 0.0
+    LLM_THINKING_BUDGET: int = 0
+    LLM_TIMEOUT_SECONDS: float = 30.0
 
     # --- Basic Retrieval & Evidence Threshold ---
     DEFAULT_TOP_K: int = 5
@@ -68,6 +70,15 @@ class Settings(BaseSettings):
     API_HOST: str = "127.0.0.1"
     API_PORT: int = 8000
 
+    # --- Phase 05: Persistence, Auth, Middleware & Frontend ---
+    APP_DB_PATH: str = "./data/app.db"
+    AUTH_SECRET_KEY: str = ""
+    ACCESS_TOKEN_TTL_MINUTES: int = 480
+    CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
+    RATE_LIMIT_REQUESTS_PER_MINUTE: int = 60
+    ENABLE_QUERY_REWRITING: bool = True
+    SERVE_FRONTEND_DIST: bool = True
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
@@ -77,6 +88,10 @@ class Settings(BaseSettings):
     @property
     def allowed_extensions_list(self) -> list[str]:
         return [ext.strip().lower() for ext in self.ALLOWED_EXTENSIONS.split(",") if ext.strip()]
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
 
     @property
     def qdrant_path(self) -> Path:
@@ -89,6 +104,10 @@ class Settings(BaseSettings):
     @property
     def upload_path(self) -> Path:
         return Path(self.UPLOAD_STORAGE_PATH).resolve()
+
+    @property
+    def app_db_path(self) -> Path:
+        return Path(self.APP_DB_PATH).resolve()
 
 
 # Singleton instance for system-wide configuration

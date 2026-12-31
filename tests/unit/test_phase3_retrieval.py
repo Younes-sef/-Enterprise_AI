@@ -46,12 +46,16 @@ def _make_chunk(
 # =============================================================================
 
 def test_bm25_tokenization():
-    text = "DICOM 3.0 standard uses HNSW-based vector indexing (alpha=0.75)!"
+    text = "DICOM 3.0 standard uses HNSW-based vector indexing (alpha=0.75) verified. | --- |"
     tokens = BM25Retriever.tokenize(text)
     assert "dicom" in tokens
     assert "3.0" in tokens
     assert "hnsw-based" in tokens or "hnsw" in tokens
     assert "alpha" in tokens
+    assert "0.75" in tokens
+    assert "verified" in tokens
+    assert "verified." not in tokens
+    assert "---" not in tokens
 
 
 def test_bm25_indexing_and_search(tmp_path: Path):
@@ -275,6 +279,10 @@ def test_sibling_window_expansion_stitches_neighbors():
 
     # Verify metadata preserves original matched page_number and records expanded pages
     assert expanded_chunk.metadata.page_number == 24
+    # Multi-page window tags each chunk segment with [Page N]
+    assert "[Page 23]" in expanded_chunk.content
+    assert "[Page 24]" in expanded_chunk.content
+    assert "[Page 25]" in expanded_chunk.content
     assert expanded_chunk.metadata.extra.get("all_page_numbers") == [23, 24, 25]
 
 
@@ -676,3 +684,30 @@ def test_advanced_rag_pipeline_retrieval_output_is_thread_local():
 
     assert observed["accept"] == (True, 5.0, 5.0)
     assert observed["reject"] == (False, -8.0, -8.0)
+
+
+def test_sibling_window_respects_section_boundaries_and_token_cap():
+    c0 = _make_chunk("docSec", 0, "Section A detail", page_number=1)
+    c0.metadata.extra["section_title"] = "Section A"
+    c0.metadata.token_count = 300
+
+    c1 = _make_chunk("docSec", 1, "Section B matched", page_number=2)
+    c1.metadata.extra["section_title"] = "Section B"
+    c1.metadata.token_count = 400
+
+    c2 = _make_chunk("docSec", 2, "Section B continuation", page_number=2)
+    c2.metadata.extra["section_title"] = "Section B"
+    c2.metadata.token_count = 400
+
+    c3 = _make_chunk("docSec", 3, "Section B overflow", page_number=3)
+    c3.metadata.extra["section_title"] = "Section B"
+    c3.metadata.token_count = 600
+
+    registry = {c.chunk_id: c for c in [c0, c1, c2, c3]}
+    expander = SiblingWindowContextExpander(window_size=2, max_expanded_tokens=900)
+    out = expander.expand([RerankedResult(chunk=c1, similarity_score=0.9)], chunk_registry=registry)
+
+    assert len(out) == 1
+    # c0 skipped (different section), c3 skipped (400 + 400 + 600 > 900 budget)
+    assert out[0].sibling_chunk_ids == [c1.chunk_id, c2.chunk_id]
+    assert out[0].chunk.content == "Section B matched\n\n---\n\nSection B continuation"

@@ -10,6 +10,7 @@ Coordinates the complete multi-stage retrieval architecture:
 """
 from __future__ import annotations
 
+import inspect
 import time
 from typing import Dict, List, Optional
 from pydantic import BaseModel, Field
@@ -29,6 +30,7 @@ from ragflow.services.rerankers.cross_encoder_reranker import CrossEncoderRerank
 from ragflow.services.retrieval.bm25_retriever import BM25Retriever
 from ragflow.services.retrieval.context_expander import SiblingWindowContextExpander
 from ragflow.services.retrieval.rrf_fusion import reciprocal_rank_fusion
+from ragflow.services.security.scope import AccessScope, chunk_is_accessible
 from ragflow.services.vector_stores.qdrant_store import QdrantLocalStore
 
 
@@ -85,10 +87,22 @@ class HybridRetrievalEngine:
             score_threshold if score_threshold is not None else settings.RERANKER_SCORE_THRESHOLD
         )
 
+    @staticmethod
+    def _supports_access_scope(fn: object) -> bool:
+        try:
+            sig = inspect.signature(fn)  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            return False
+        params = sig.parameters
+        return "access_scope" in params or any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
+        )
+
     def retrieve(
         self,
         query: str,
         chunk_registry: Optional[Dict[str, DocumentChunk]] = None,
+        access_scope: Optional[AccessScope] = None,
     ) -> HybridRetrievalOutput:
         """
         Execute end-to-end multi-stage hybrid retrieval.
@@ -105,19 +119,42 @@ class HybridRetrievalEngine:
         embed_ms = (time.perf_counter() - t_embed) * 1000
 
         t_dense = time.perf_counter()
-        dense_results = self.vector_store.search(
-            query_vector=query_vec,
-            top_k=self.dense_top_k,
-            score_threshold=0.0,
-        )
+        if access_scope is not None and self._supports_access_scope(self.vector_store.search):
+            dense_results = self.vector_store.search(
+                query_vector=query_vec,
+                top_k=self.dense_top_k,
+                score_threshold=0.0,
+                access_scope=access_scope,
+            )
+        else:
+            dense_results = self.vector_store.search(
+                query_vector=query_vec,
+                top_k=self.dense_top_k,
+                score_threshold=0.0,
+            )
+            if access_scope is not None:
+                dense_results = [
+                    r for r in dense_results if chunk_is_accessible(r.chunk, access_scope)
+                ]
         dense_ms = (time.perf_counter() - t_dense) * 1000
 
         # Stage 1b: Sparse BM25 lexical search
         t_sparse = time.perf_counter()
-        sparse_results = self.sparse_retriever.search(
-            query=query,
-            top_k=self.sparse_top_k,
-        )
+        if access_scope is not None and self._supports_access_scope(self.sparse_retriever.search):
+            sparse_results = self.sparse_retriever.search(
+                query=query,
+                top_k=self.sparse_top_k,
+                access_scope=access_scope,
+            )
+        else:
+            sparse_results = self.sparse_retriever.search(
+                query=query,
+                top_k=self.sparse_top_k,
+            )
+            if access_scope is not None:
+                sparse_results = [
+                    r for r in sparse_results if chunk_is_accessible(r.chunk, access_scope)
+                ]
         sparse_ms = (time.perf_counter() - t_sparse) * 1000
 
         # Stage 2: Reciprocal Rank Fusion (RRF)

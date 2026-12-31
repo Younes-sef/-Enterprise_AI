@@ -145,35 +145,57 @@ class AdvancedPDFParser(AdvancedDocumentParser):
         Reconstruct reading-order text from word bounding boxes.
 
         Strategy:
-        - Detect column bands by clustering word x0 coordinates.
-        - Sort words top→bottom within each column, then process columns left→right.
-        - Simple two-column heuristic: split at page midpoint.
+        - Group words into visual lines (5pt top tolerance) and sort each line by x0.
+        - Only split into left/right columns when a real vertical center gutter exists
+          (no words cross the page midpoint and multi-line content appears on both sides).
+        - Otherwise reconstruct single-column reading order cleanly without slicing lines.
         """
         if not words:
             return ""
 
-        mid = page_width / 2
-        left_words  = sorted([w for w in words if w["x0"] <  mid], key=lambda w: (w["top"], w["x0"]))
-        right_words = sorted([w for w in words if w["x0"] >= mid], key=lambda w: (w["top"], w["x0"]))
-
-        def words_to_text(ws: list) -> str:
+        def group_lines(ws: list) -> List[List[dict]]:
             if not ws:
-                return ""
-            lines: List[str] = []
-            current_line: List[str] = []
-            current_top = ws[0]["top"]
-            for w in ws:
-                if abs(w["top"] - current_top) > 5:  # 5pt tolerance = new line
-                    lines.append(" ".join(current_line))
+                return []
+            ordered = sorted(ws, key=lambda w: (w["top"], w["x0"]))
+            lines: List[List[dict]] = []
+            current_line: List[dict] = []
+            current_top = ordered[0]["top"]
+            for w in ordered:
+                if abs(w["top"] - current_top) > 5:
+                    lines.append(sorted(current_line, key=lambda item: item["x0"]))
                     current_line = []
                     current_top = w["top"]
-                current_line.append(w["text"])
+                current_line.append(w)
             if current_line:
-                lines.append(" ".join(current_line))
-            return "\n".join(lines)
+                lines.append(sorted(current_line, key=lambda item: item["x0"]))
+            return lines
 
-        parts = [words_to_text(left_words)]
-        if right_words:
-            parts.append(words_to_text(right_words))
+        def format_lines(lines: List[List[dict]]) -> str:
+            return "\n".join(" ".join(w["text"] for w in line) for line in lines if line)
 
-        return "\n\n".join(p for p in parts if p)
+        all_lines = group_lines(words)
+        mid = page_width / 2.0
+        min_gutter = max(18.0, page_width * 0.04)
+
+        has_midpoint_bridge = False
+        for line in all_lines:
+            if any(w["x0"] < mid < w["x1"] for w in line):
+                has_midpoint_bridge = True
+                break
+            for prev_w, next_w in zip(line, line[1:]):
+                if prev_w["x1"] <= mid <= next_w["x0"] and (next_w["x0"] - prev_w["x1"]) < min_gutter:
+                    has_midpoint_bridge = True
+                    break
+            if has_midpoint_bridge:
+                break
+
+        if not has_midpoint_bridge:
+            left_words = [w for w in words if w["x1"] <= mid]
+            right_words = [w for w in words if w["x0"] >= mid]
+            left_lines = group_lines(left_words)
+            right_lines = group_lines(right_words)
+            if len(left_lines) >= 2 and len(right_lines) >= 2:
+                parts = [format_lines(left_lines), format_lines(right_lines)]
+                return "\n\n".join(p for p in parts if p)
+
+        return format_lines(all_lines)

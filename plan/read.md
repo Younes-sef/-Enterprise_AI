@@ -23,7 +23,7 @@ LLMs, Retrieval-Augmented Generation (RAG), and AI agents.
 | 02 | Advanced Document Processing | Completed |
 | 03 | Advanced Retrieval Engine | Completed |
 | 04 | Application Layer (FastAPI + CLI Service) | Completed |
-| 05 | Frontend UI & Multi-user Architecture | Not Started |
+| 05 | Full-Stack Backend + Next.js Frontend (Shared/Private Docs) | Completed |
 | 06 | Agentic AI | Not Started |
 | 07 | Reliability, Evaluation & Observability | Not Started |
 | 08 | Production Deployment & Scaling | Not Started |

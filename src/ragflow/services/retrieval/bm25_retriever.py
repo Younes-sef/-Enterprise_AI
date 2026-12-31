@@ -22,6 +22,7 @@ from loguru import logger
 from ragflow.config import settings
 from ragflow.core.models import DocumentChunk, RetrievalResult
 from ragflow.interfaces.contracts import SparseRetriever
+from ragflow.services.security.scope import AccessScope, chunk_is_accessible
 
 
 class BM25Retriever(SparseRetriever):
@@ -66,11 +67,16 @@ class BM25Retriever(SparseRetriever):
 
     @classmethod
     def tokenize(cls, text: str) -> List[str]:
-        """Normalize and tokenize text into terms."""
+        """Normalize and tokenize text while trimming punctuation/divider runs cleanly."""
         if not text:
             return []
         cleaned = text.lower()
-        return cls.TOKEN_RE.findall(cleaned)
+        tokens: List[str] = []
+        for match in cls.TOKEN_RE.findall(cleaned):
+            tok = match.strip("._-")
+            if tok:
+                tokens.append(tok)
+        return tokens
 
     # -------------------------------------------------------------------------
     # Indexing & Mutation
@@ -160,8 +166,13 @@ class BM25Retriever(SparseRetriever):
     # Search
     # -------------------------------------------------------------------------
 
-    def search(self, query: str, top_k: int = 25) -> List[RetrievalResult]:
-        """Execute BM25 lexical ranking."""
+    def search(
+        self,
+        query: str,
+        top_k: int = 25,
+        access_scope: Optional[AccessScope] = None,
+    ) -> List[RetrievalResult]:
+        """Execute BM25 lexical ranking with optional pre-top_k access-scope filtering."""
         with self._lock:
             query_terms = self.tokenize(query)
             num_docs = len(self.doc_lengths)
@@ -184,6 +195,10 @@ class BM25Retriever(SparseRetriever):
                     idf = 0.001
 
                 for cid, tf in postings.items():
+                    if access_scope is not None:
+                        chunk = self.chunks.get(cid)
+                        if chunk is None or not chunk_is_accessible(chunk, access_scope):
+                            continue
                     doc_len = self.doc_lengths[cid]
                     numerator = tf * (self.k1 + 1.0)
                     denominator = tf + self.k1 * (1.0 - self.b + self.b * (doc_len / avgdl))

@@ -31,7 +31,7 @@ Context:
 
 Instructions:
 1. Answer the question using ONLY information explicitly mentioned in the context.
-2. Cite your sources inline using [Source: <file_name>, Page: <page_number>].
+2. Cite your sources inline using `[Source: <file_name>, Page: <page_number>]`, taking the file name and page number strictly from the `[Source: ...]` header above each context block (never infer page numbers from body text or slide numbers; if a header lists `Pages: A, B`, cite a specific page number from that list like `Page: A`).
 3. If the context does not contain enough factual information to answer, state clearly:
    "I cannot answer this question based on the provided documents."
 4. Do NOT extrapolate or assume information not in the text.
@@ -42,15 +42,17 @@ NO_EVIDENCE_ANSWER = (
 )
 
 
-def prepare_and_index_vectors(
+def prepare_chunks_for_file(
     file_path: str | Path,
     base_validator: PathValidator,
     splitter: StructuralSplitter,
     embedder: EmbeddingService,
     batch_size: int,
-    vector_store: VectorStore,
-) -> tuple[List[DocumentChunk], int, int]:
-    """Validate, parse, structurally chunk, batch embed, purge stale vectors, and upsert."""
+    *,
+    tenant_id: str | None = None,
+    visibility: str | None = None,
+) -> List[DocumentChunk]:
+    """Validate, parse, structurally chunk, and batch embed without touching vector/sparse stores."""
     path = Path(file_path)
     ext = path.suffix.lower()
 
@@ -71,7 +73,14 @@ def prepare_and_index_vectors(
     all_chunks = list(splitter.split_document(document))
     if not all_chunks:
         logger.warning(f"No chunks produced from '{path.name}'. Skipping.")
-        return [], 0, 0
+        return []
+
+    if tenant_id is not None or visibility is not None:
+        for chunk in all_chunks:
+            if tenant_id is not None:
+                chunk.metadata.tenant_id = tenant_id
+            if visibility is not None:
+                chunk.metadata.extra["visibility"] = visibility
 
     logger.info(f"Chunked '{path.name}' → {len(all_chunks)} chunks")
 
@@ -80,6 +89,33 @@ def prepare_and_index_vectors(
         embeddings = embedder.embed_batch([c.content for c in batch])
         for chunk, emb in zip(batch, embeddings):
             chunk.embedding = emb
+
+    return all_chunks
+
+
+def prepare_and_index_vectors(
+    file_path: str | Path,
+    base_validator: PathValidator,
+    splitter: StructuralSplitter,
+    embedder: EmbeddingService,
+    batch_size: int,
+    vector_store: VectorStore,
+    *,
+    tenant_id: str | None = None,
+    visibility: str | None = None,
+) -> tuple[List[DocumentChunk], int, int]:
+    """Validate, parse, structurally chunk, batch embed, purge stale vectors, and upsert."""
+    all_chunks = prepare_chunks_for_file(
+        file_path=file_path,
+        base_validator=base_validator,
+        splitter=splitter,
+        embedder=embedder,
+        batch_size=batch_size,
+        tenant_id=tenant_id,
+        visibility=visibility,
+    )
+    if not all_chunks:
+        return [], 0, 0
 
     doc_id = all_chunks[0].metadata.doc_id
     new_ids = [c.chunk_id for c in all_chunks]

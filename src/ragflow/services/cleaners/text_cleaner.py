@@ -100,12 +100,14 @@ def _strip_footer_phrases(text: str, phrases: set[str]) -> str:
 
 
 def _normalize_whitespace(text: str) -> str:
-    """Collapse multiple blank lines to one; normalise tabs and trailing spaces."""
+    """Strip PDF Private-Use-Area font glyphs, collapse blank lines, normalise tabs/spaces."""
+    # Remove Private-Use-Area symbol glyphs (e.g., Wingdings arrows like \uf0e0) without extra spaces
+    text = re.sub(r"[ \t]*[\ue000-\uf8ff]+[ \t]*", " ", text)
     # Collapse 3+ blank lines into 2
     text = re.sub(r"\n{3,}", "\n\n", text)
     # Replace tabs with spaces
     text = text.replace("\t", "    ")
-    # Strip trailing spaces on each line
+    # Strip leading/trailing spaces produced at line edges by stripped glyphs
     lines = [l.rstrip() for l in text.splitlines()]
     return "\n".join(lines).strip()
 

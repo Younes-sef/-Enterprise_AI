@@ -1,52 +1,163 @@
-"""Thin FastAPI adapter exposing RagRuntime over HTTP."""
+"""FastAPI backend exposing Auth, Shared/Private Documents, Persistent Conversations, and Hybrid RAG."""
 from __future__ import annotations
 
+import json
+import re
 import tempfile
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, Iterator, List, Literal, Optional
 
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.responses import StreamingResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from ragflow.auth import (
+    InvalidTokenError,
+    TokenManager,
+    hash_password,
+    resolve_auth_secret,
+    verify_password,
+)
 from ragflow.config import Settings, settings as default_settings
-from ragflow.core.models import RAGResponse
-from ragflow.runtime import RagRuntime, RuntimeClosedError, create_runtime
+from ragflow.core.models import ChunkMetadata, RAGResponse, TokenTelemetry
+from ragflow.middleware import SlidingWindowRateLimiter, install_middleware_and_handlers
+from ragflow.runtime import (
+    DocumentForbiddenError,
+    DocumentNotFoundError,
+    RagRuntime,
+    RuntimeClosedError,
+    create_runtime,
+    is_overview_query,
+)
+from ragflow.services.security.scope import AccessScope
 from ragflow.services.security.validator import SecurityError
+from ragflow.storage.app_db import (
+    AppDatabase,
+    DocumentRecord,
+    DuplicateEmailError,
+    MessageRecord,
+    UserRecord,
+)
 
 _UPLOAD_CHUNK_BYTES = 65536
+_bearer_scheme = HTTPBearer(auto_error=False)
+
+
+# =============================================================================
+# Request / Response Schemas
+# =============================================================================
+
+
+class RegisterRequest(BaseModel):
+    email: str = Field(..., min_length=3, max_length=254)
+    password: str = Field(..., min_length=8, max_length=128)
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(..., min_length=3, max_length=254)
+    password: str = Field(..., min_length=1, max_length=128)
+
+
+class UserProfile(BaseModel):
+    id: str
+    email: str
+    role: str
+    created_at: str
+
+
+class AuthResponse(BaseModel):
+    user: UserProfile
+    access_token: str
+    token_type: str = "bearer"
 
 
 class QueryRequest(BaseModel):
-    """HTTP payload for grounded RAG queries."""
+    """HTTP payload for scoped, conversation-aware grounded RAG queries."""
 
     question: str = Field(..., min_length=1, description="User question to answer.")
+    conversation_id: Optional[str] = Field(None, description="Existing conversation UUID to continue.")
+    scope: Literal["all", "shared", "private"] = Field(
+        "all",
+        description="Document visibility scope for retrieval.",
+    )
+
+
+class ScopedRAGResponse(RAGResponse):
+    """RAGResponse enriched with persistent conversation and message IDs."""
+
+    conversation_id: str
+    user_message_id: str
+    assistant_message_id: str
+    scope: str = "all"
+    rewritten_query: Optional[str] = None
 
 
 class IngestResponse(BaseModel):
-    """HTTP response describing document ingestion outcome."""
-
     file_name: str
     doc_id: str
     checksum: str
     chunks_indexed: int
     skipped_unchanged: bool = False
+    visibility: str = "private"
+    owner_id: str
 
 
 class DocumentSummary(BaseModel):
-    """Summary entry for an indexed document."""
-
     doc_id: str
     file_name: str
     checksum: str
     chunk_count: int
+    visibility: str = "shared"
+    owner_id: Optional[str] = None
+    owner_email: Optional[str] = None
+    file_size_bytes: int = 0
+    status: str = "ready"
+    in_sync: bool = True
+    created_at: Optional[str] = None
+    updated_at: Optional[str] = None
 
 
 class DocumentListResponse(BaseModel):
-    """Collection of documents currently stored in the shared index."""
-
     documents: List[DocumentSummary]
     total_documents: int
+
+
+class ConversationSummary(BaseModel):
+    id: str
+    title: str
+    created_at: str
+    updated_at: str
+
+
+class ConversationListResponse(BaseModel):
+    conversations: List[ConversationSummary]
+    total_conversations: int
+
+
+class MessageItem(BaseModel):
+    id: str
+    role: str
+    content: str
+    rewritten_query: Optional[str] = None
+    evidence_found: Optional[bool] = None
+    citations: List[ChunkMetadata] = Field(default_factory=list)
+    context_used: List[str] = Field(default_factory=list)
+    retrieval_scores: List[float] = Field(default_factory=list)
+    telemetry: Optional[TokenTelemetry] = None
+    created_at: str
+
+
+class ConversationDetailResponse(BaseModel):
+    conversation: ConversationSummary
+    messages: List[MessageItem]
+
+
+# =============================================================================
+# Internal Helpers & Auth Dependencies
+# =============================================================================
 
 
 def _get_ready_runtime(request: Request) -> RagRuntime:
@@ -54,6 +165,12 @@ def _get_ready_runtime(request: Request) -> RagRuntime:
     if runtime is None or not runtime.is_ready:
         raise HTTPException(status_code=503, detail="RagRuntime is not ready.")
     return runtime
+
+
+def _get_db(runtime: RagRuntime) -> AppDatabase:
+    if runtime.app_db is None:
+        raise HTTPException(status_code=503, detail="Application database is not initialized.")
+    return runtime.app_db
 
 
 def _sanitize_upload_filename(raw_filename: Optional[str]) -> str:
@@ -74,18 +191,320 @@ def _sanitize_upload_filename(raw_filename: Optional[str]) -> str:
     return safe_name
 
 
+def _enforce_rate_limit(request: Request, bucket_prefix: str, subject: Optional[str] = None) -> None:
+    limiter: Optional[SlidingWindowRateLimiter] = getattr(request.app.state, "rate_limiter", None)
+    if limiter is None:
+        return
+    client_host = request.client.host if request.client else "unknown"
+    key = f"{bucket_prefix}:{subject or client_host}"
+    allowed, retry_after = limiter.check(key)
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail="Rate limit exceeded. Please retry later.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
+
+def _get_current_user(
+    request: Request,
+    creds: Optional[HTTPAuthorizationCredentials] = Depends(_bearer_scheme),
+) -> UserRecord:
+    if creds is None or creds.scheme.lower() != "bearer":
+        raise HTTPException(
+            status_code=401,
+            detail="Authentication required.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    runtime = _get_ready_runtime(request)
+    db = _get_db(runtime)
+    token_mgr: TokenManager = request.app.state.token_manager
+    try:
+        claims = token_mgr.verify_access_token(creds.credentials)
+    except InvalidTokenError as exc:
+        raise HTTPException(
+            status_code=401,
+            detail=str(exc),
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from exc
+
+    user = db.get_user_by_id(claims.sub)
+    if user is None or user.token_version != claims.ver:
+        raise HTTPException(
+            status_code=401,
+            detail="Session expired or revoked.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return user
+
+
+_FOLLOWUP_PRONOUN_OR_CUE_RE = re.compile(
+    r"\b("
+    r"it|its|itself|they|them|their|theirs|that|those|he|she|him|her|his|hers|such|"
+    r"il|elle|ils|elles|cela|ceci|celui|celle|ceux|celles|leur|leurs|"
+    r"more|also|another|else|same|previous|above|earlier|former|latter|elaborate|"
+    r"continue|why|aussi|encore|pourquoi|précédent|suivant|davantage|plus"
+    r")\b",
+    re.IGNORECASE,
+)
+_FOLLOWUP_LEADING_CONJ_RE = re.compile(
+    r"^\s*(?:and|or|but|so|then|yet|what about|how about|et|ou|mais|donc|alors)\b",
+    re.IGNORECASE,
+)
+_DOC_DEMO_RE = re.compile(
+    r"\b(?:this|these)\s+(?:document|documents|doc|docs|file|files|pdf|pdfs|page|section|table|spec)\b",
+    re.IGNORECASE,
+)
+_BARE_DEMONSTRATIVE_RE = re.compile(r"\b(?:this|these)\b", re.IGNORECASE)
+
+
+def _filter_grounded_history(history: List[MessageRecord]) -> List[MessageRecord]:
+    """Drop refused Q&A pairs so negative/no-evidence turns do not pollute rewrites."""
+    kept: List[MessageRecord] = []
+    for msg in history:
+        if msg.role == "assistant" and msg.evidence_found is False:
+            if kept and kept[-1].role == "user":
+                kept.pop()
+            continue
+        kept.append(msg)
+    return kept
+
+
+def _needs_followup_contextualization(question: str) -> bool:
+    """Return True only when a query appears context-dependent rather than standalone."""
+    if is_overview_query(question):
+        return False
+    if _FOLLOWUP_LEADING_CONJ_RE.search(question):
+        return True
+    if _FOLLOWUP_PRONOUN_OR_CUE_RE.search(question):
+        return True
+    stripped_doc_refs = _DOC_DEMO_RE.sub("", question)
+    return bool(_BARE_DEMONSTRATIVE_RE.search(stripped_doc_refs))
+
+
+def _map_llm_exception(exc: Exception) -> HTTPException:
+    """Translate upstream LLM/network errors into semantic 502/503/504 HTTP responses."""
+    msg = str(exc).upper()
+    if (
+        isinstance(exc, TimeoutError)
+        or "DEADLINE_EXCEEDED" in msg
+        or "TIMEOUT" in msg
+        or "TIMED OUT" in msg
+    ):
+        return HTTPException(
+            status_code=504,
+            detail="Upstream LLM request timed out. Please retry.",
+        )
+    if (
+        "503" in msg
+        or "UNAVAILABLE" in msg
+        or "429" in msg
+        or "RESOURCE_EXHAUSTED" in msg
+        or "RATE LIMIT" in msg
+    ):
+        return HTTPException(
+            status_code=503,
+            detail="Upstream LLM service is temporarily unavailable or rate-limited.",
+        )
+    return HTTPException(
+        status_code=502,
+        detail="Upstream LLM provider error.",
+    )
+
+
+def _is_upstream_llm_error(exc: Exception) -> bool:
+    """Identify external LLM/HTTP transport exceptions rather than internal bugs."""
+    mod = type(exc).__module__ or ""
+    if mod.startswith(("google.genai", "httpx", "httpcore")):
+        return True
+    if isinstance(exc, (TimeoutError, ConnectionError)):
+        return True
+    msg = str(exc).upper()
+    upstream_markers = (
+        "DEADLINE_EXCEEDED",
+        "RESOURCE_EXHAUSTED",
+        "UNAVAILABLE",
+        "INVALID_ARGUMENT",
+        "UNAUTHENTICATED",
+        "PERMISSION_DENIED",
+        "UPSTREAM",
+    )
+    return any(marker in msg for marker in upstream_markers)
+
+
+def _format_sse(event: str, data: Dict[str, Any]) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+def _to_document_summary(rec: DocumentRecord, mismatched_ids: set[str]) -> DocumentSummary:
+    return DocumentSummary(
+        doc_id=rec.doc_id,
+        file_name=rec.file_name,
+        checksum=rec.checksum,
+        chunk_count=rec.chunk_count,
+        visibility=rec.visibility,
+        owner_id=rec.owner_id,
+        owner_email=rec.owner_email,
+        file_size_bytes=rec.file_size_bytes,
+        status=rec.status,
+        in_sync=(rec.doc_id not in mismatched_ids and rec.status == "ready"),
+        created_at=rec.created_at,
+        updated_at=rec.updated_at,
+    )
+
+
+def _prepare_query_context(
+    db: AppDatabase,
+    runtime: RagRuntime,
+    payload: QueryRequest,
+    current_user: UserRecord,
+) -> tuple[str, Optional[str], Optional[str], str, AccessScope]:
+    """Validate question, check conversation ownership, and optionally rewrite follow-up."""
+    cleaned_question = payload.question.strip()
+    if not cleaned_question:
+        raise HTTPException(status_code=400, detail="Question must not be empty.")
+
+    conv_id = payload.conversation_id
+    history: List[MessageRecord] = []
+    if conv_id is not None:
+        conv = db.get_conversation(conv_id)
+        if conv is None:
+            raise HTTPException(status_code=404, detail="Conversation not found.")
+        if conv.user_id != current_user.id:
+            raise HTTPException(status_code=403, detail="Access denied to this conversation.")
+        history = db.list_messages(conv.id)
+
+    rewritten = _contextualize_followup_query(runtime, cleaned_question, history)
+    search_question = rewritten or cleaned_question
+    scope = AccessScope(user_id=current_user.id, scope=payload.scope)
+    return cleaned_question, conv_id, rewritten, search_question, scope
+
+
+def _persist_query_turn(
+    db: AppDatabase,
+    *,
+    conv_id: Optional[str],
+    user_id: str,
+    cleaned_question: str,
+    rewritten: Optional[str],
+    scope_name: Literal["all", "shared", "private"],
+    rag_resp: RAGResponse,
+) -> ScopedRAGResponse:
+    """Create conversation if new and store the completed user/assistant turn in SQLite."""
+    active_conv_id = conv_id
+    if active_conv_id is None:
+        conv = db.create_conversation(user_id, title=cleaned_question)
+        active_conv_id = conv.id
+
+    user_msg = db.add_message(
+        conversation_id=active_conv_id,
+        role="user",
+        content=cleaned_question,
+    )
+    asst_msg = db.add_message(
+        conversation_id=active_conv_id,
+        role="assistant",
+        content=rag_resp.answer,
+        rewritten_query=rewritten,
+        evidence_found=rag_resp.evidence_found,
+        citations=[c.model_dump() for c in rag_resp.citations],
+        context_used=rag_resp.context_used,
+        retrieval_scores=rag_resp.retrieval_scores,
+        telemetry=rag_resp.telemetry.model_dump(),
+    )
+
+    return ScopedRAGResponse(
+        query=cleaned_question,
+        answer=rag_resp.answer,
+        citations=rag_resp.citations,
+        context_used=rag_resp.context_used,
+        retrieval_scores=rag_resp.retrieval_scores,
+        telemetry=rag_resp.telemetry,
+        evidence_found=rag_resp.evidence_found,
+        conversation_id=active_conv_id,
+        user_message_id=user_msg.id,
+        assistant_message_id=asst_msg.id,
+        scope=scope_name,
+        rewritten_query=rewritten,
+    )
+
+
+def _contextualize_followup_query(
+    runtime: RagRuntime,
+    question: str,
+    history: List[MessageRecord],
+) -> Optional[str]:
+    """Rewrite follow-up queries into standalone search queries using recent grounded turns."""
+    if (
+        not history
+        or not runtime.settings.ENABLE_QUERY_REWRITING
+        or runtime.settings.LLM_PROVIDER.lower() == "mock"
+    ):
+        return None
+
+    grounded_history = _filter_grounded_history(history)
+    if not grounded_history or not _needs_followup_contextualization(question):
+        return None
+
+    recent_turns = grounded_history[-4:]
+    history_text = "\n".join(
+        f"{'User' if m.role == 'user' else 'Assistant'}: {m.content[:400]}"
+        for m in recent_turns
+    )
+    sys_prompt = (
+        "Rewrite the follow-up user question into a concise standalone search question "
+        "in the exact same language, resolving pronouns from the conversation history. "
+        "Return ONLY the rewritten question without answering it."
+    )
+    prompt = f"History:\n{history_text}\n\nFollow-up Question: {question}\nStandalone Question:"
+    try:
+        rewritten, _ = runtime.llm_client.generate(prompt=prompt, system_instruction=sys_prompt)
+        cleaned = rewritten.strip()
+        if cleaned and len(cleaned) <= 500:
+            return cleaned
+    except Exception:
+        pass
+    return None
+
+
+def _user_profile(user: UserRecord) -> UserProfile:
+    return UserProfile(
+        id=user.id,
+        email=user.email,
+        role=user.role,
+        created_at=user.created_at,
+    )
+
+
+# =============================================================================
+# Application Factory
+# =============================================================================
+
+
 def create_app(
     runtime_factory: Optional[Callable[[], RagRuntime]] = None,
     app_settings: Optional[Settings] = None,
+    frontend_dir: Optional[Path] = None,
 ) -> FastAPI:
-    """Create FastAPI application backed by a single lifespan-managed RagRuntime."""
+    """Create FastAPI application backed by a single lifespan-managed RagRuntime and AppDatabase."""
     cfg = app_settings or default_settings
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
         factory = runtime_factory or (lambda: create_runtime(cfg))
         runtime = factory()
+        # Keep rate limiter & auth secret consistent with the active runtime's settings
+        active_cfg = runtime.settings
+        if runtime.app_db is None:
+            runtime.app_db = AppDatabase(active_cfg.app_db_path)
         application.state.runtime = runtime
+        application.state.token_manager = TokenManager(
+            secret_key=resolve_auth_secret(active_cfg),
+            default_ttl_minutes=active_cfg.ACCESS_TOKEN_TTL_MINUTES,
+        )
+        application.state.rate_limiter = SlidingWindowRateLimiter(
+            max_requests=active_cfg.RATE_LIMIT_REQUESTS_PER_MINUTE,
+        )
         try:
             yield
         finally:
@@ -94,46 +513,159 @@ def create_app(
 
     application = FastAPI(
         title="ragFlow API",
-        version="0.1.0",
-        description="Thin HTTP interface over the ragFlow hybrid RAG engine.",
+        version="0.2.0",
+        description="Full-stack hybrid RAG backend with auth, shared/private docs, and persistent conversations.",
         lifespan=lifespan,
     )
+    install_middleware_and_handlers(application, cfg)
+
+    # -------------------------------------------------------------------------
+    # Health & Diagnostics
+    # -------------------------------------------------------------------------
 
     @application.get("/health")
+    @application.get("/api/health")
     def health() -> Dict[str, str]:
-        """Basic application liveness probe."""
         return {"status": "ok"}
 
     @application.get("/ready")
+    @application.get("/api/ready")
     def ready(request: Request) -> Dict[str, Any]:
-        """Verify shared runtime initialization, readiness, and degraded-index visibility."""
         runtime = _get_ready_runtime(request)
         if runtime.is_degraded:
             return {"status": "degraded", "reason": runtime._degraded_reason}
         return {"status": "ready"}
 
-    @application.get("/info")
-    def info(request: Request) -> Dict[str, Any]:
-        """Return active model, provider, configuration, and chunk count."""
+    @application.get("/api/info")
+    def info(
+        request: Request,
+        _user: UserRecord = Depends(_get_current_user),
+    ) -> Dict[str, Any]:
         runtime = _get_ready_runtime(request)
         try:
             return runtime.info()
         except RuntimeClosedError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
 
-    @application.get("/documents", response_model=DocumentListResponse)
-    def list_documents(request: Request) -> DocumentListResponse:
-        """List currently indexed documents with IDs, filenames, checksums, and chunk counts."""
+    # -------------------------------------------------------------------------
+    # Auth Endpoints
+    # -------------------------------------------------------------------------
+
+    @application.post("/api/auth/register", response_model=AuthResponse, status_code=201)
+    def register(request: Request, payload: RegisterRequest) -> AuthResponse:
+        _enforce_rate_limit(request, "auth_register")
         runtime = _get_ready_runtime(request)
+        db = _get_db(runtime)
+        if "@" not in payload.email:
+            raise HTTPException(status_code=400, detail="Valid email address is required.")
+
         try:
-            docs = [DocumentSummary(**d) for d in runtime.list_documents()]
+            pw_hash = hash_password(payload.password)
+            user = db.create_user(payload.email, pw_hash)
+        except DuplicateEmailError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        token_mgr: TokenManager = request.app.state.token_manager
+        token = token_mgr.create_access_token(
+            user_id=user.id,
+            email=user.email,
+            role=user.role,
+            token_version=user.token_version,
+        )
+        return AuthResponse(user=_user_profile(user), access_token=token)
+
+    @application.post("/api/auth/login", response_model=AuthResponse)
+    def login(request: Request, payload: LoginRequest) -> AuthResponse:
+        _enforce_rate_limit(request, "auth_login")
+        runtime = _get_ready_runtime(request)
+        db = _get_db(runtime)
+        user = db.get_user_by_email(payload.email)
+        if user is None or not verify_password(payload.password, user.password_hash):
+            raise HTTPException(status_code=401, detail="Invalid email or password.")
+
+        token_mgr: TokenManager = request.app.state.token_manager
+        token = token_mgr.create_access_token(
+            user_id=user.id,
+            email=user.email,
+            role=user.role,
+            token_version=user.token_version,
+        )
+        return AuthResponse(user=_user_profile(user), access_token=token)
+
+    @application.post("/api/auth/logout")
+    def logout(
+        request: Request,
+        current_user: UserRecord = Depends(_get_current_user),
+    ) -> Dict[str, str]:
+        runtime = _get_ready_runtime(request)
+        db = _get_db(runtime)
+        db.increment_token_version(current_user.id)
+        return {"status": "logged_out"}
+
+    @application.get("/api/auth/me", response_model=UserProfile)
+    def auth_me(current_user: UserRecord = Depends(_get_current_user)) -> UserProfile:
+        return _user_profile(current_user)
+
+    # -------------------------------------------------------------------------
+    # Documents CRUD Endpoints
+    # -------------------------------------------------------------------------
+
+    @application.get("/api/documents", response_model=DocumentListResponse)
+    def list_documents(
+        request: Request,
+        visibility: Optional[Literal["shared", "private"]] = Query(None),
+        current_user: UserRecord = Depends(_get_current_user),
+    ) -> DocumentListResponse:
+        runtime = _get_ready_runtime(request)
+        db = _get_db(runtime)
+        try:
+            with runtime._rw_lock.read_lock():
+                runtime._ensure_open()
+                parity = runtime.check_index_parity()
+                mismatched_ids = {m["doc_id"] for m in parity.get("mismatched_docs", [])}
+                records = db.list_accessible_documents(current_user.id, visibility=visibility)
         except RuntimeClosedError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+        docs = [_to_document_summary(rec, mismatched_ids) for rec in records]
         return DocumentListResponse(documents=docs, total_documents=len(docs))
 
-    @application.post("/ingest", response_model=IngestResponse)
-    def ingest(request: Request, file: UploadFile = File(...)) -> IngestResponse:
-        """Stream, validate, and ingest an uploaded document into Qdrant + BM25."""
+    @application.get("/api/documents/{doc_id}", response_model=DocumentSummary)
+    def get_document(
+        request: Request,
+        doc_id: str,
+        current_user: UserRecord = Depends(_get_current_user),
+    ) -> DocumentSummary:
+        runtime = _get_ready_runtime(request)
+        db = _get_db(runtime)
+        try:
+            with runtime._rw_lock.read_lock():
+                runtime._ensure_open()
+                rec = db.get_document(doc_id)
+                if rec is None:
+                    raise HTTPException(status_code=404, detail="Document not found.")
+                if (
+                    rec.visibility == "private"
+                    and rec.owner_id != current_user.id
+                    and current_user.role != "admin"
+                ):
+                    raise HTTPException(status_code=403, detail="Access denied to this document.")
+                parity = runtime.check_index_parity()
+                mismatched_ids = {m["doc_id"] for m in parity.get("mismatched_docs", [])}
+        except RuntimeClosedError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return _to_document_summary(rec, mismatched_ids)
+
+    @application.post("/api/ingest", response_model=IngestResponse)
+    def ingest(
+        request: Request,
+        file: UploadFile = File(...),
+        visibility: Literal["private", "shared"] = Form("private"),
+        current_user: UserRecord = Depends(_get_current_user),
+    ) -> IngestResponse:
+        _enforce_rate_limit(request, "ingest", subject=current_user.id)
         runtime = _get_ready_runtime(request)
         safe_name = _sanitize_upload_filename(file.filename)
         ext = Path(safe_name).suffix.lower()
@@ -173,18 +705,28 @@ def create_app(
                         )
                     tmp_f.write(chunk)
 
-            outcome = runtime.ingest_uploaded_file(staged_path, safe_name)
+            outcome = runtime.ingest_uploaded_file(
+                staged_path,
+                safe_name,
+                owner_id=current_user.id,
+                visibility=visibility,
+                actor_role=current_user.role,
+            )
             return IngestResponse(
                 file_name=outcome.file_name,
                 doc_id=outcome.doc_id,
                 checksum=outcome.checksum,
                 chunks_indexed=outcome.chunks_indexed,
                 skipped_unchanged=outcome.skipped_unchanged,
+                visibility=visibility,
+                owner_id=current_user.id,
             )
         except HTTPException:
             raise
         except RuntimeClosedError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except DocumentForbiddenError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
         except (SecurityError, ValueError, FileNotFoundError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         finally:
@@ -198,17 +740,211 @@ def create_app(
                 except OSError:
                     pass
 
-    @application.post("/query", response_model=RAGResponse)
-    def query(request: Request, payload: QueryRequest) -> RAGResponse:
-        """Execute hybrid retrieval, reranking, evidence gating, and grounded generation."""
+    @application.delete("/api/documents/{doc_id}")
+    def delete_document(
+        request: Request,
+        doc_id: str,
+        current_user: UserRecord = Depends(_get_current_user),
+    ) -> Dict[str, Any]:
         runtime = _get_ready_runtime(request)
-        cleaned_question = payload.question.strip()
-        if not cleaned_question:
-            raise HTTPException(status_code=400, detail="Question must not be empty.")
         try:
-            return runtime.query(cleaned_question)
+            runtime.delete_document(
+                doc_id,
+                actor_id=current_user.id,
+                actor_role=current_user.role,
+            )
         except RuntimeClosedError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except DocumentNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except DocumentForbiddenError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        return {"status": "deleted", "doc_id": doc_id}
+
+    # -------------------------------------------------------------------------
+    # Conversations & Scoped RAG Query
+    # -------------------------------------------------------------------------
+
+    @application.get("/api/conversations", response_model=ConversationListResponse)
+    def list_conversations(
+        request: Request,
+        current_user: UserRecord = Depends(_get_current_user),
+    ) -> ConversationListResponse:
+        runtime = _get_ready_runtime(request)
+        db = _get_db(runtime)
+        convs = [
+            ConversationSummary(
+                id=c.id,
+                title=c.title,
+                created_at=c.created_at,
+                updated_at=c.updated_at,
+            )
+            for c in db.list_conversations(current_user.id)
+        ]
+        return ConversationListResponse(conversations=convs, total_conversations=len(convs))
+
+    @application.get("/api/conversations/{conversation_id}", response_model=ConversationDetailResponse)
+    def get_conversation(
+        request: Request,
+        conversation_id: str,
+        current_user: UserRecord = Depends(_get_current_user),
+    ) -> ConversationDetailResponse:
+        runtime = _get_ready_runtime(request)
+        db = _get_db(runtime)
+        conv = db.get_conversation(conversation_id)
+        if conv is None:
+            raise HTTPException(status_code=404, detail="Conversation not found.")
+        if conv.user_id != current_user.id:
+            raise HTTPException(status_code=403, detail="Access denied to this conversation.")
+
+        msgs = [
+            MessageItem(
+                id=m.id,
+                role=m.role,
+                content=m.content,
+                rewritten_query=m.rewritten_query,
+                evidence_found=m.evidence_found,
+                citations=[ChunkMetadata(**c) for c in m.citations],
+                context_used=m.context_used,
+                retrieval_scores=m.retrieval_scores,
+                telemetry=TokenTelemetry(**m.telemetry) if m.telemetry else None,
+                created_at=m.created_at,
+            )
+            for m in db.list_messages(conv.id)
+        ]
+        return ConversationDetailResponse(
+            conversation=ConversationSummary(
+                id=conv.id,
+                title=conv.title,
+                created_at=conv.created_at,
+                updated_at=conv.updated_at,
+            ),
+            messages=msgs,
+        )
+
+    @application.delete("/api/conversations/{conversation_id}")
+    def delete_conversation(
+        request: Request,
+        conversation_id: str,
+        current_user: UserRecord = Depends(_get_current_user),
+    ) -> Dict[str, Any]:
+        runtime = _get_ready_runtime(request)
+        db = _get_db(runtime)
+        conv = db.get_conversation(conversation_id)
+        if conv is None:
+            raise HTTPException(status_code=404, detail="Conversation not found.")
+        if conv.user_id != current_user.id:
+            raise HTTPException(status_code=403, detail="Access denied to this conversation.")
+        db.delete_conversation(conversation_id, current_user.id)
+        return {"status": "deleted", "conversation_id": conversation_id}
+
+    @application.post("/api/query", response_model=ScopedRAGResponse)
+    def query(
+        request: Request,
+        payload: QueryRequest,
+        current_user: UserRecord = Depends(_get_current_user),
+    ) -> ScopedRAGResponse:
+        _enforce_rate_limit(request, "query", subject=current_user.id)
+        runtime = _get_ready_runtime(request)
+        db = _get_db(runtime)
+
+        cleaned_question, conv_id, rewritten, search_question, scope = _prepare_query_context(
+            db, runtime, payload, current_user
+        )
+
+        try:
+            rag_resp = runtime.query(search_question, access_scope=scope)
+        except RuntimeClosedError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except Exception as exc:
+            if _is_upstream_llm_error(exc):
+                raise _map_llm_exception(exc) from exc
+            raise
+
+        return _persist_query_turn(
+            db,
+            conv_id=conv_id,
+            user_id=current_user.id,
+            cleaned_question=cleaned_question,
+            rewritten=rewritten,
+            scope_name=payload.scope,
+            rag_resp=rag_resp,
+        )
+
+    @application.post("/api/query/stream")
+    def query_stream(
+        request: Request,
+        payload: QueryRequest,
+        current_user: UserRecord = Depends(_get_current_user),
+    ) -> StreamingResponse:
+        _enforce_rate_limit(request, "query", subject=current_user.id)
+        runtime = _get_ready_runtime(request)
+        db = _get_db(runtime)
+
+        cleaned_question, conv_id, rewritten, search_question, scope = _prepare_query_context(
+            db, runtime, payload, current_user
+        )
+
+        def event_generator() -> Iterator[str]:
+            try:
+                for event_kind, event_payload in runtime.stream_query(
+                    search_question, access_scope=scope
+                ):
+                    if event_kind == "meta":
+                        meta_payload = dict(event_payload)
+                        meta_payload["scope"] = payload.scope
+                        meta_payload["rewritten_query"] = rewritten
+                        if conv_id is not None:
+                            meta_payload["conversation_id"] = conv_id
+                        yield _format_sse("meta", meta_payload)
+                    elif event_kind == "delta":
+                        yield _format_sse("delta", {"text": event_payload})
+                    elif event_kind == "done":
+                        final_resp = _persist_query_turn(
+                            db,
+                            conv_id=conv_id,
+                            user_id=current_user.id,
+                            cleaned_question=cleaned_question,
+                            rewritten=rewritten,
+                            scope_name=payload.scope,
+                            rag_resp=event_payload,
+                        )
+                        yield _format_sse("done", final_resp.model_dump())
+            except RuntimeClosedError as exc:
+                yield _format_sse("error", {"status_code": 503, "detail": str(exc)})
+            except Exception as exc:
+                if _is_upstream_llm_error(exc):
+                    http_exc = _map_llm_exception(exc)
+                    yield _format_sse(
+                        "error",
+                        {"status_code": http_exc.status_code, "detail": http_exc.detail},
+                    )
+                else:
+                    yield _format_sse(
+                        "error",
+                        {"status_code": 500, "detail": "An internal server error occurred."},
+                    )
+
+        return StreamingResponse(
+            event_generator(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
+            },
+        )
+
+    static_root = (
+        frontend_dir
+        if frontend_dir is not None
+        else Path(__file__).resolve().parents[2] / "frontend" / "out"
+    )
+    if cfg.SERVE_FRONTEND_DIST and (static_root / "index.html").is_file():
+        application.mount(
+            "/",
+            StaticFiles(directory=str(static_root), html=True),
+            name="frontend",
+        )
 
     return application
 

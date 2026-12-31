@@ -27,10 +27,17 @@ class FastEmbedService(EmbeddingService):
         if self._model is None:
             with self._model_lock:
                 if self._model is None:
-                    self._model = TextEmbedding(
-                        model_name=self.model_name,
-                        threads=self.threads,
-                    )
+                    try:
+                        self._model = TextEmbedding(
+                            model_name=self.model_name,
+                            threads=self.threads,
+                            local_files_only=True,
+                        )
+                    except Exception:
+                        self._model = TextEmbedding(
+                            model_name=self.model_name,
+                            threads=self.threads,
+                        )
         return self._model
 
     @retry(

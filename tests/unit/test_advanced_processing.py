@@ -362,14 +362,35 @@ class TestPDFParserUtilities:
     def test_words_to_reading_order_two_columns(self):
         from ragflow.services.loaders.advanced_pdf_parser import AdvancedPDFParser
         page_width = 600.0
-        # Words in left column (x < 300) and right column (x >= 300)
-        # Even if right column words appear at same vertical top, left column must come first
+        # Multi-line left column (x <= 250) and right column (x >= 350) separated by a real gutter
         words = [
-            {"x0": 350.0, "x1": 400.0, "top": 50.0, "bottom": 60.0, "text": "RightCol"},
-            {"x0": 50.0, "x1": 100.0, "top": 50.0, "bottom": 60.0, "text": "LeftCol"},
+            {"x0": 350.0, "x1": 450.0, "top": 50.0, "bottom": 60.0, "text": "RightLine1"},
+            {"x0": 50.0, "x1": 150.0, "top": 50.0, "bottom": 60.0, "text": "LeftLine1"},
+            {"x0": 350.0, "x1": 450.0, "top": 70.0, "bottom": 80.0, "text": "RightLine2"},
+            {"x0": 50.0, "x1": 150.0, "top": 70.0, "bottom": 80.0, "text": "LeftLine2"},
         ]
         text = AdvancedPDFParser._words_to_reading_order_text(words, page_width)
-        assert text.index("LeftCol") < text.index("RightCol")
+        assert text == "LeftLine1\nLeftLine2\n\nRightLine1\nRightLine2"
+
+    def test_words_to_reading_order_single_column_spanning_midpoint_and_jitter(self):
+        from ragflow.services.loaders.advanced_pdf_parser import AdvancedPDFParser
+        page_width = 600.0
+        # Single-column line spanning midpoint with slight vertical font jitter must stay intact
+        words = [
+            {"x0": 50.0, "x1": 120.0, "top": 50.5, "bottom": 60.0, "text": "PC1"},
+            {"x0": 126.0, "x1": 210.0, "top": 50.0, "bottom": 60.0, "text": "communicates"},
+            {"x0": 216.0, "x1": 315.0, "top": 49.0, "bottom": 60.0, "text": "directly"},
+            {"x0": 321.0, "x1": 390.0, "top": 50.2, "bottom": 60.0, "text": "over"},
+            {"x0": 396.0, "x1": 460.0, "top": 50.0, "bottom": 60.0, "text": "VLAN10"},
+            {"x0": 50.0, "x1": 140.0, "top": 75.0, "bottom": 85.0, "text": "NextLine"},
+        ]
+        text = AdvancedPDFParser._words_to_reading_order_text(words, page_width)
+        assert text == "PC1 communicates directly over VLAN10\nNextLine"
+
+    def test_text_cleaner_strips_pua_glyphs(self):
+        from ragflow.services.cleaners.text_cleaner import clean_blocks
+        cleaned = clean_blocks(["Hello\uf0e0 World\uf0b7 item"])
+        assert cleaned == ["Hello World item"]
 
 
 # ---------------------------------------------------------------------------

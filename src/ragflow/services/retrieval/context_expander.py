@@ -30,6 +30,7 @@ class SiblingWindowContextExpander(ContextExpander):
         self,
         window_size: Optional[int] = None,
         enabled: Optional[bool] = None,
+        max_expanded_tokens: int = 1200,
     ):
         self.window_size = (
             window_size if window_size is not None else settings.CONTEXT_EXPANSION_WINDOW
@@ -37,6 +38,7 @@ class SiblingWindowContextExpander(ContextExpander):
         self.enabled = (
             enabled if enabled is not None else settings.ENABLE_CONTEXT_EXPANSION
         )
+        self.max_expanded_tokens = max_expanded_tokens
         self._cached_registry_sig: Optional[Tuple[int, Tuple[Tuple[str, int], ...]]] = None
         self._cached_doc_index_map: Optional[Dict[str, Dict[int, DocumentChunk]]] = None
         self._lock = threading.RLock()
@@ -115,22 +117,53 @@ class SiblingWindowContextExpander(ContextExpander):
                 )
                 continue
 
-            min_idx = max(0, chunk_idx - self.window_size)
-            max_idx = chunk_idx + self.window_size
+            anchor_section = str(meta.extra.get("section_title") or "").strip() if meta.extra else ""
+            candidate_indices = [chunk_idx]
+            for offset in range(1, self.window_size + 1):
+                if chunk_idx - offset >= 0:
+                    candidate_indices.append(chunk_idx - offset)
+                candidate_indices.append(chunk_idx + offset)
 
-            # Gather un-emitted siblings in chronological order
+            selected: List[DocumentChunk] = []
+            running_tokens = 0
+            for idx in candidate_indices:
+                sibling = available_indices.get(idx)
+                if not sibling or sibling.chunk_id in emitted_cids:
+                    continue
+                if idx != chunk_idx:
+                    sib_section = (
+                        str(sibling.metadata.extra.get("section_title") or "").strip()
+                        if sibling.metadata.extra
+                        else ""
+                    )
+                    if anchor_section and sib_section and sib_section != anchor_section:
+                        continue
+                    sib_tokens = max(0, int(sibling.metadata.token_count))
+                    if self.max_expanded_tokens > 0 and (running_tokens + sib_tokens > self.max_expanded_tokens):
+                        continue
+                selected.append(sibling)
+                emitted_cids.add(sibling.chunk_id)
+                running_tokens += max(0, int(sibling.metadata.token_count))
+
+            selected.sort(key=lambda c: c.metadata.chunk_index)
+
             stitched_contents: List[str] = []
             sibling_cids: List[str] = []
             page_numbers: Set[int] = set()
-
-            for idx in range(min_idx, max_idx + 1):
-                sibling = available_indices.get(idx)
-                if sibling and sibling.chunk_id not in emitted_cids:
-                    sibling_cids.append(sibling.chunk_id)
-                    emitted_cids.add(sibling.chunk_id)
-                    stitched_contents.append(sibling.content.strip())
-                    if sibling.metadata.page_number is not None:
-                        page_numbers.add(sibling.metadata.page_number)
+            distinct_pages = {
+                s.metadata.page_number
+                for s in selected
+                if s.metadata.page_number is not None
+            }
+            tag_pages = len(distinct_pages) > 1
+            for sibling in selected:
+                sibling_cids.append(sibling.chunk_id)
+                text_part = sibling.content.strip()
+                if tag_pages and sibling.metadata.page_number is not None:
+                    text_part = f"[Page {sibling.metadata.page_number}]\n{text_part}"
+                stitched_contents.append(text_part)
+                if sibling.metadata.page_number is not None:
+                    page_numbers.add(sibling.metadata.page_number)
 
             if not sibling_cids:
                 continue
