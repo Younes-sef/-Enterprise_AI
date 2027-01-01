@@ -66,13 +66,19 @@ def _b64url_decode(encoded: str) -> bytes:
 
 
 def resolve_auth_secret(cfg: Settings) -> str:
-    """Resolve signing secret, enforcing non-empty keys in production and persisting a dev secret."""
+    """Resolve signing secret, enforcing strong keys in production and persisting a dev secret."""
     secret = cfg.AUTH_SECRET_KEY.strip()
+    is_prod = cfg.ENVIRONMENT.lower() == "production"
     if secret:
+        if is_prod and len(secret) < 32:
+            raise RuntimeError(
+                "AUTH_SECRET_KEY must be at least 32 characters when ENVIRONMENT=production."
+            )
         return secret
-    if cfg.ENVIRONMENT.lower() == "production":
+    if is_prod:
         raise RuntimeError(
-            "AUTH_SECRET_KEY must be set to a strong non-empty secret when ENVIRONMENT=production."
+            "AUTH_SECRET_KEY must be set to a strong non-empty secret (at least 32 characters) "
+            "when ENVIRONMENT=production."
         )
     secret_path: Path = cfg.app_db_path.parent / ".dev_auth_secret"
     try:

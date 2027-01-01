@@ -37,6 +37,7 @@ from ragflow.services.rerankers.cross_encoder_reranker import CrossEncoderRerank
 from ragflow.services.retrieval.bm25_retriever import BM25Retriever
 from ragflow.services.retrieval.context_expander import SiblingWindowContextExpander
 from ragflow.services.retrieval.hybrid_engine import HybridRetrievalEngine
+from ragflow.services.retrieval.sqlite_fts5_retriever import SQLiteFTS5Retriever
 from ragflow.services.security.validator import PathValidator
 from ragflow.services.vector_stores.qdrant_store import QdrantLocalStore
 
@@ -193,6 +194,7 @@ def run_phase3_evaluation(
     pdf_path: Path | str,
     storage_dir: Path | str,
     llm_client: LLMClient | None = None,
+    sparse_backend: str = "bm25_json",
 ) -> Dict[str, Any]:
     pdf_path = Path(pdf_path).resolve()
     storage_path = Path(storage_dir).resolve()
@@ -206,8 +208,12 @@ def run_phase3_evaluation(
         collection_name="p3_tai_bench",
         vector_size=384,
     )
+    sparse_retriever = (
+        SQLiteFTS5Retriever(storage_path=bm25_dir)
+        if sparse_backend == "sqlite_fts5"
+        else BM25Retriever(storage_path=bm25_dir)
+    )
     try:
-        sparse_retriever = BM25Retriever(storage_path=bm25_dir)
         validator = PathValidator(allowed_base_dir=pdf_path.parent)
 
         # 0. Explicit Cold-Start / Model Warmup (excluded from warm query measurements)
@@ -351,6 +357,9 @@ def run_phase3_evaluation(
             },
         }
     finally:
+        close_sparse = getattr(sparse_retriever, "close", None)
+        if callable(close_sparse):
+            close_sparse()
         vector_store.close()
 
 
@@ -411,3 +420,31 @@ def test_phase03_tai_pdf_benchmark(tmp_path: Path):
     assert stages["e2e_warm"]["p95"] < e2e_p95_budget, (
         f"Warm E2E p95 {stages['e2e_warm']['p95']}ms exceeded {e2e_p95_budget}ms"
     )
+
+
+def test_phase03_tai_pdf_benchmark_sqlite_fts5(tmp_path: Path):
+    """Phase B Stage B2 gate: verify SQLiteFTS5Retriever matches BM25 quality & latency targets."""
+    pdf = Path("plan/TAI_Chap1_Pt2.pdf")
+    if not pdf.exists():
+        pytest.skip(f"Test PDF not found at {pdf}")
+
+    metrics = run_phase3_evaluation(
+        pdf_path=pdf,
+        storage_dir=tmp_path / "p3_tai_eval_fts5",
+        llm_client=MockLLMClient(),
+        sparse_backend="sqlite_fts5",
+    )
+    stages = metrics["stage_latencies_ms"]
+    print(
+        f"\n[SQLiteFTS5 TAI Benchmark] Hit@1={metrics['hit_at_1']*100:.1f}%, "
+        f"Hit@3={metrics['hit_at_3']*100:.1f}%, MRR={metrics['mrr']:.4f}, "
+        f"Rejection={metrics['rejection_rate']*100:.1f}%, "
+        f"sparse_p95={stages['sparse']['p95']}ms, rerank_mean={stages['rerank']['mean']}ms"
+    )
+    assert metrics["hit_at_1"] >= 0.85
+    assert metrics["hit_at_3"] >= 0.95
+    assert metrics["mrr"] >= 0.90
+    assert metrics["rejection_rate"] == 1.0
+    assert metrics["tc04_multi_slide_success"] is True
+    assert stages["sparse"]["p95"] < 50.0
+

@@ -173,6 +173,8 @@ class BM25Retriever(SparseRetriever):
         access_scope: Optional[AccessScope] = None,
     ) -> List[RetrievalResult]:
         """Execute BM25 lexical ranking with optional pre-top_k access-scope filtering."""
+        if access_scope is not None and access_scope.doc_ids is not None and len(access_scope.doc_ids) == 0:
+            return []
         with self._lock:
             query_terms = self.tokenize(query)
             num_docs = len(self.doc_lengths)

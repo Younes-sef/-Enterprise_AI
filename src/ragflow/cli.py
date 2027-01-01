@@ -48,6 +48,17 @@ def _build_parser(cfg: Settings) -> argparse.ArgumentParser:
     delete_p = subparsers.add_parser("delete", help="Delete an indexed document by doc_id.")
     delete_p.add_argument("doc_id", help="Exact 64-character document ID to remove.")
 
+    reindex_p = subparsers.add_parser(
+        "reindex",
+        help="Re-index one retained document or all retained documents from source.",
+    )
+    reindex_p.add_argument("doc_id", nargs="?", default=None, help="Document ID to re-index.")
+    reindex_p.add_argument(
+        "--all",
+        action="store_true",
+        help="Re-index every document with a retained source file.",
+    )
+
     query_p = subparsers.add_parser("query", help="Ask a question against indexed documents.")
     query_p.add_argument("question", help="User question to answer.")
     query_p.add_argument(
@@ -63,6 +74,12 @@ def _build_parser(cfg: Settings) -> argparse.ArgumentParser:
         type=int,
         default=cfg.API_PORT,
         help=f"Bind port (default: {cfg.API_PORT}).",
+    )
+    serve_p.add_argument(
+        "--workers",
+        type=int,
+        default=cfg.API_WORKERS,
+        help=f"Uvicorn worker count (remote Qdrant allows >1; local forces 1, default: {cfg.API_WORKERS}).",
     )
     return parser
 
@@ -164,6 +181,32 @@ def _cmd_delete(doc_id: str, runtime_factory: Callable[..., object], cfg: Settin
         return 1
 
 
+def _cmd_reindex(
+    doc_id: Optional[str],
+    all_docs: bool,
+    runtime_factory: Callable[..., object],
+    cfg: Settings,
+) -> int:
+    if not doc_id and not all_docs:
+        print("Error: specify <doc_id> or --all.", file=sys.stderr)
+        return 1
+    try:
+        with runtime_factory(app_settings=cfg, warmup=False) as runtime:
+            if all_docs:
+                docs = runtime.list_documents()
+                for doc in docs:
+                    out = runtime.reindex_document(doc["doc_id"], actor_role="admin")
+                    print(f"Re-indexed {out.file_name}: {out.chunks_indexed} chunks (doc_id={out.doc_id[:12]})")
+            else:
+                assert doc_id is not None
+                out = runtime.reindex_document(doc_id, actor_role="admin")
+                print(f"Re-indexed {out.file_name}: {out.chunks_indexed} chunks (doc_id={out.doc_id[:12]})")
+        return 0
+    except Exception as exc:
+        print(_format_cli_error("Re-index", exc), file=sys.stderr)
+        return 1
+
+
 def _cmd_query(
     question: str,
     no_rerank: bool,
@@ -201,14 +244,20 @@ def _cmd_query(
     return 0
 
 
-def _cmd_serve(host: str, port: int, cfg: Settings) -> int:
+def _cmd_serve(host: str, port: int, cfg: Settings, workers: Optional[int] = None) -> int:
     if port <= 0 or port > 65535:
         print(f"Error: invalid port {port}. Must be between 1 and 65535.", file=sys.stderr)
         return 1
-    if cfg.VECTOR_STORE_MODE.lower() != "local":
+    mode = cfg.VECTOR_STORE_MODE.strip().lower()
+    requested_workers = max(1, workers if workers is not None else cfg.API_WORKERS)
+    if mode == "local":
+        effective_workers = 1
+    elif mode == "remote":
+        effective_workers = requested_workers
+    else:
         print(
             f"Error: unsupported VECTOR_STORE_MODE '{cfg.VECTOR_STORE_MODE}'. "
-            "Only 'local' Qdrant storage is implemented in Phase 04.",
+            "Expected 'local' or 'remote'.",
             file=sys.stderr,
         )
         return 1
@@ -216,7 +265,7 @@ def _cmd_serve(host: str, port: int, cfg: Settings) -> int:
     import uvicorn
 
     # Qdrant Local SQLite requires single-worker mode (workers=1)
-    uvicorn.run("ragflow.api:app", host=host, port=port, workers=1)
+    uvicorn.run("ragflow.api:app", host=host, port=port, workers=effective_workers)
     return 0
 
 
@@ -244,10 +293,12 @@ def main(
         return _cmd_documents(factory, cfg)
     if args.command == "delete":
         return _cmd_delete(args.doc_id, factory, cfg)
+    if args.command == "reindex":
+        return _cmd_reindex(args.doc_id, args.all, factory, cfg)
     if args.command == "query":
         return _cmd_query(args.question, args.no_rerank, factory, cfg)
     if args.command == "serve":
-        return _cmd_serve(args.host, args.port, cfg)
+        return _cmd_serve(args.host, args.port, cfg, getattr(args, "workers", None))
 
     parser.print_help()
     return 2

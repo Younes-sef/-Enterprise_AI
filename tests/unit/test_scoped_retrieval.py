@@ -77,3 +77,55 @@ def test_sliding_window_rate_limiter():
     assert allowed is False
     assert retry_after >= 1
     assert limiter.check("user:2")[0] is True
+
+
+def test_doc_ids_filter_and_empty_shortcircuit(tmp_path: Path):
+    from ragflow.services.security.scope import normalize_doc_ids as _norm_doc_ids
+
+    assert _norm_doc_ids(None) is None
+    assert _norm_doc_ids([]) == ()
+    assert _norm_doc_ids([" d2 ", "d1", "d2", ""]) == ("d2", "d1")
+
+    vec = [1.0, 0.0, 0.0, 0.0]
+    chunks = [
+        _chunk("00000000-0000-0000-0000-000000000001", "d_shared", "alpha shared telemetry beacon protocol", owner_id="alice", visibility="shared"),
+        _chunk("00000000-0000-0000-0000-000000000002", "d_shared_other", "alpha shared secondary protocol", owner_id="alice", visibility="shared"),
+        _chunk("00000000-0000-0000-0000-000000000003", "d_alice", "alpha alice private telemetry protocol", owner_id="alice", visibility="private"),
+        _chunk("00000000-0000-0000-0000-000000000004", "d_bob", "alpha bob private secret vault", owner_id="bob", visibility="private"),
+    ]
+
+    store = QdrantLocalStore(
+        storage_path=tmp_path / "qdrant_doc_ids",
+        collection_name="test_doc_ids_col",
+        vector_size=4,
+    )
+    bm25 = BM25Retriever(storage_path=tmp_path / "bm25_doc_ids")
+    try:
+        store.upsert_chunks(chunks)
+        bm25.index_chunks(chunks)
+
+        # Subset doc_ids works under BOTH scope="all" AND scope="shared"
+        for scope_mode in ("all", "shared"):
+            q_shared = store.search(vec, top_k=5, access_scope=AccessScope("alice", scope_mode, doc_ids=("d_shared",)))
+            b_shared = bm25.search("alpha protocol", top_k=5, access_scope=AccessScope("alice", scope_mode, doc_ids=("d_shared",)))
+            assert [r.chunk.metadata.doc_id for r in q_shared] == ["d_shared"]
+            assert [r.chunk.metadata.doc_id for r in b_shared] == ["d_shared"]
+
+        # Cross-user private doc_id is STILL blocked for Alice even when explicitly requested
+        q_bob = store.search(vec, top_k=5, access_scope=AccessScope("alice", "all", doc_ids=("d_bob",)))
+        b_bob = bm25.search("alpha bob secret", top_k=5, access_scope=AccessScope("alice", "all", doc_ids=("d_bob",)))
+        assert q_bob == []
+        assert b_bob == []
+
+        # Mixed doc_ids returns only the subset owned/visible to Alice
+        q_mix = store.search(vec, top_k=5, access_scope=AccessScope("alice", "all", doc_ids=("d_alice", "d_bob")))
+        b_mix = bm25.search("alpha", top_k=5, access_scope=AccessScope("alice", "all", doc_ids=("d_alice", "d_bob")))
+        assert [r.chunk.metadata.doc_id for r in q_mix] == ["d_alice"]
+        assert [r.chunk.metadata.doc_id for r in b_mix] == ["d_alice"]
+
+        # Empty doc_ids=() short-circuits to []
+        assert store.search(vec, top_k=5, access_scope=AccessScope("alice", "all", doc_ids=())) == []
+        assert bm25.search("alpha", top_k=5, access_scope=AccessScope("alice", "all", doc_ids=())) == []
+    finally:
+        store.close()
+

@@ -31,10 +31,11 @@ Context:
 
 Instructions:
 1. Answer the question using ONLY information explicitly mentioned in the context.
-2. Cite your sources inline using `[Source: <file_name>, Page: <page_number>]`, taking the file name and page number strictly from the `[Source: ...]` header above each context block (never infer page numbers from body text or slide numbers; if a header lists `Pages: A, B`, cite a specific page number from that list like `Page: A`).
-3. If the context does not contain enough factual information to answer, state clearly:
+2. Always write your answer in the language explicitly requested by the user (for example, "in English", "en français"), or otherwise in the same language as the user's Question. If the context documents are in a different language, translate facts faithfully into the user's language while preserving exact source citations.
+3. Cite your sources inline using `[Source: <file_name>, Page: <page_number>]`, taking the file name and page number strictly from the `[Source: ...]` header above each context block (never infer page numbers from body text or slide numbers; if a header lists `Pages: A, B`, cite a specific page number from that list like `Page: A`).
+4. If the context does not contain enough factual information to answer, state clearly:
    "I cannot answer this question based on the provided documents."
-4. Do NOT extrapolate or assume information not in the text.
+5. Do NOT extrapolate or assume information not in the text.
 """
 
 NO_EVIDENCE_ANSWER = (

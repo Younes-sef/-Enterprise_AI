@@ -8,7 +8,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { api, getStoredToken, setStoredToken } from "@/lib/api";
+import { api } from "@/lib/api";
 import type { ReadyStatus, UserProfile } from "@/lib/types";
 
 interface AuthContextValue {
@@ -16,7 +16,7 @@ interface AuthContextValue {
   readyStatus: ReadyStatus | null;
   readyError: string | null;
   loading: boolean;
-  loginWithToken: (token: string, profile: UserProfile) => void;
+  setSessionUser: (profile: UserProfile) => void;
   logout: () => Promise<void>;
   refreshSession: () => Promise<void>;
 }
@@ -30,12 +30,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const refreshSession = useCallback(async () => {
-    const token = getStoredToken();
-    if (!token) {
-      setUser(null);
-      setLoading(false);
-      return;
-    }
     try {
       const [profile, ready] = await Promise.all([
         api.me(),
@@ -49,7 +43,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setReadyError("Backend readiness probe failed.");
       }
     } catch {
-      setStoredToken(null);
       setUser(null);
     } finally {
       setLoading(false);
@@ -60,8 +53,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void refreshSession();
   }, [refreshSession]);
 
-  const loginWithToken = useCallback((token: string, profile: UserProfile) => {
-    setStoredToken(token);
+  const setSessionUser = useCallback((profile: UserProfile) => {
     setUser(profile);
     setLoading(false);
     void api
@@ -79,9 +71,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       await api.logout();
     } catch {
-      // Clear local session even if server request fails
+      // Clear local session state even if server request fails
     } finally {
-      setStoredToken(null);
       setUser(null);
     }
   }, []);
@@ -92,11 +83,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       readyStatus,
       readyError,
       loading,
-      loginWithToken,
+      setSessionUser,
       logout,
       refreshSession,
     }),
-    [user, readyStatus, readyError, loading, loginWithToken, logout, refreshSession],
+    [user, readyStatus, readyError, loading, setSessionUser, logout, refreshSession],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

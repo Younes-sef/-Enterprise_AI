@@ -1,10 +1,16 @@
 "use client";
 
-import { FormEvent, KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
+import { FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { MarkdownMessage } from "@/components/MarkdownMessage";
 import { ApiError, api } from "@/lib/api";
-import type { ChunkMetadata, ConversationSummary, DocScope, MessageItem } from "@/lib/types";
+import type {
+  ChunkMetadata,
+  ConversationSummary,
+  DocScope,
+  DocumentSummary,
+  MessageItem,
+} from "@/lib/types";
 
 const QUICK_PROMPTS = [
   "Summarize my uploaded documents",
@@ -42,6 +48,10 @@ function ChatWorkspace() {
   const [messages, setMessages] = useState<MessageItem[]>([]);
   const [question, setQuestion] = useState("");
   const [scope, setScope] = useState<DocScope>("all");
+  const [availableDocs, setAvailableDocs] = useState<DocumentSummary[]>([]);
+  const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [docFilterText, setDocFilterText] = useState("");
   const [sending, setSending] = useState(false);
   const [streamStage, setStreamStage] = useState<"idle" | "searching" | "generating">("idle");
   const [loadingThread, setLoadingThread] = useState(false);
@@ -51,6 +61,7 @@ function ChatWorkspace() {
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
+  const pickerRef = useRef<HTMLDivElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -60,6 +71,15 @@ function ChatWorkspace() {
       setConversations(res.conversations);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to load conversations.");
+    }
+  }, []);
+
+  const loadAvailableDocs = useCallback(async () => {
+    try {
+      const res = await api.listDocuments();
+      setAvailableDocs(res.documents);
+    } catch {
+      // Non-fatal; user can retry from picker refresh
     }
   }, []);
 
@@ -84,6 +104,7 @@ function ChatWorkspace() {
 
   useEffect(() => {
     void loadConversations();
+    void loadAvailableDocs();
     if (typeof window !== "undefined") {
       const initialConv = new URLSearchParams(window.location.search).get("c");
       if (initialConv) {
@@ -93,7 +114,61 @@ function ChatWorkspace() {
     return () => {
       abortRef.current?.abort();
     };
-  }, [loadConversations, selectConversation]);
+  }, [loadConversations, loadAvailableDocs, selectConversation]);
+
+  const scopedDocs = useMemo(() => {
+    if (scope === "shared") return availableDocs.filter((d) => d.visibility === "shared");
+    if (scope === "private") return availableDocs.filter((d) => d.visibility === "private");
+    return availableDocs;
+  }, [availableDocs, scope]);
+
+  const filteredPickerDocs = useMemo(() => {
+    const q = docFilterText.trim().toLowerCase();
+    if (!q) return scopedDocs;
+    return scopedDocs.filter((d) => d.file_name.toLowerCase().includes(q));
+  }, [scopedDocs, docFilterText]);
+
+  const activeSelectedDocs = useMemo(() => {
+    const allowed = new Set(scopedDocs.map((d) => d.doc_id));
+    return scopedDocs.filter((d) => selectedDocIds.includes(d.doc_id) && allowed.has(d.doc_id));
+  }, [scopedDocs, selectedDocIds]);
+
+  const activeSelectedDocIds = useMemo(
+    () => activeSelectedDocs.map((d) => d.doc_id),
+    [activeSelectedDocs],
+  );
+
+  useEffect(() => {
+    setSelectedDocIds((prev) => {
+      const allowed = new Set(scopedDocs.map((d) => d.doc_id));
+      const next = prev.filter((id) => allowed.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [scopedDocs]);
+
+  useEffect(() => {
+    if (!pickerOpen) return;
+    function handleOutsideClick(e: MouseEvent) {
+      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) {
+        setPickerOpen(false);
+      }
+    }
+    function handleEscape(e: globalThis.KeyboardEvent) {
+      if (e.key === "Escape") setPickerOpen(false);
+    }
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [pickerOpen]);
+
+  function toggleDocSelection(docId: string) {
+    setSelectedDocIds((prev) =>
+      prev.includes(docId) ? prev.filter((id) => id !== docId) : [...prev, docId],
+    );
+  }
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -191,7 +266,12 @@ function ChatWorkspace() {
     try {
       const finalRes = await api.streamQuery(
         cleaned,
-        { conversationId: activeConvId, scope, signal: controller.signal },
+        {
+          conversationId: activeConvId,
+          scope,
+          docIds: activeSelectedDocIds.length > 0 ? activeSelectedDocIds : null,
+          signal: controller.signal,
+        },
         {
           onMeta: (meta) => {
             setStreamStage(meta.evidence_found ? "generating" : "idle");
@@ -328,7 +408,7 @@ function ChatWorkspace() {
             </span>
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <label htmlFor="scope-select" className="muted" style={{ fontSize: "0.84rem" }}>
               Search Scope:
             </label>
@@ -343,6 +423,93 @@ function ChatWorkspace() {
               <option value="shared">Shared Knowledge Base Only</option>
               <option value="private">My Private Docs Only</option>
             </select>
+
+            <div className="doc-picker-wrap" ref={pickerRef}>
+              <button
+                type="button"
+                className={`btn ${activeSelectedDocIds.length > 0 ? "btn-primary" : ""}`}
+                style={{ padding: "6px 12px", fontSize: "0.85rem" }}
+                onClick={() => setPickerOpen((open) => !open)}
+              >
+                {activeSelectedDocIds.length > 0
+                  ? `Docs (${activeSelectedDocIds.length})`
+                  : "Filter Docs"}
+              </button>
+
+              {pickerOpen && (
+                <div className="doc-picker-popover">
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                    <strong style={{ fontSize: "0.86rem" }}>
+                      Target Documents ({scopedDocs.length})
+                    </strong>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <button
+                        type="button"
+                        className="btn"
+                        style={{ padding: "3px 8px", fontSize: "0.75rem" }}
+                        onClick={() => void loadAvailableDocs()}
+                      >
+                        Refresh
+                      </button>
+                      {activeSelectedDocIds.length > 0 && (
+                        <button
+                          type="button"
+                          className="btn"
+                          style={{ padding: "3px 8px", fontSize: "0.75rem" }}
+                          onClick={() => setSelectedDocIds([])}
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <input
+                    type="search"
+                    className="input"
+                    style={{ padding: "6px 10px", fontSize: "0.82rem" }}
+                    placeholder="Filter documents..."
+                    value={docFilterText}
+                    onChange={(e) => setDocFilterText(e.target.value)}
+                  />
+
+                  <div className="doc-picker-list">
+                    {filteredPickerDocs.length === 0 ? (
+                      <div className="muted" style={{ fontSize: "0.8rem", padding: 6 }}>
+                        No documents match this scope/filter.
+                      </div>
+                    ) : (
+                      filteredPickerDocs.map((doc) => {
+                        const checked = activeSelectedDocIds.includes(doc.doc_id);
+                        return (
+                          <label key={doc.doc_id} className="doc-picker-item">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleDocSelection(doc.doc_id)}
+                            />
+                            <span
+                              style={{
+                                flex: 1,
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                                whiteSpace: "nowrap",
+                              }}
+                              title={doc.file_name}
+                            >
+                              {doc.file_name}
+                            </span>
+                            <span className="pill" style={{ fontSize: "0.7rem", padding: "2px 6px" }}>
+                              {doc.visibility}
+                            </span>
+                          </label>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -496,6 +663,40 @@ function ChatWorkspace() {
           )}
           <div ref={messagesEndRef} />
         </div>
+
+        {activeSelectedDocs.length > 0 && (
+          <div className="active-docs-bar">
+            <span className="muted">Searching {activeSelectedDocs.length} selected doc(s):</span>
+            {activeSelectedDocs.map((d) => (
+              <span key={d.doc_id} className="pill pill-accent">
+                {d.file_name}
+                <button
+                  type="button"
+                  onClick={() => toggleDocSelection(d.doc_id)}
+                  style={{
+                    background: "none",
+                    border: "none",
+                    cursor: "pointer",
+                    padding: 0,
+                    marginLeft: 4,
+                    color: "#fca5a5",
+                  }}
+                  aria-label={`Remove ${d.file_name} filter`}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+            <button
+              type="button"
+              className="btn"
+              style={{ padding: "2px 8px", fontSize: "0.75rem", marginLeft: "auto" }}
+              onClick={() => setSelectedDocIds([])}
+            >
+              Clear Filter
+            </button>
+          </div>
+        )}
 
         <form className="chat-composer" onSubmit={handleSend}>
           <textarea

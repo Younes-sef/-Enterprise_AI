@@ -62,11 +62,51 @@ class AdvancedRAGPipeline:
         response, _ = self.query_with_details(user_query, access_scope=access_scope)
         return response
 
+    def build_prompt_from_retrieval(
+        self,
+        user_query: str,
+        retrieval_out: HybridRetrievalOutput,
+        *,
+        generation_query: Optional[str] = None,
+    ) -> tuple[
+        bool,
+        Optional[str],
+        Optional[str],
+        List[ChunkMetadata],
+        List[str],
+        List[float],
+    ]:
+        """Assemble grounded prompt + citations from an existing HybridRetrievalOutput."""
+        self._thread_local.retrieval_output = retrieval_out
+        if not retrieval_out.evidence_found or not retrieval_out.results:
+            return (
+                False,
+                None,
+                None,
+                [],
+                [],
+                [r.similarity_score for r in retrieval_out.results],
+            )
+
+        formatted_context, citations, context_used = build_grounded_context(retrieval_out.results)
+        system_instruction = GROUNDING_SYSTEM_PROMPT.format(context_blocks=formatted_context)
+        if generation_query and generation_query.strip() and generation_query.strip() != user_query.strip():
+            prompt = (
+                f"Question: {user_query}\n"
+                f"User follow-up instruction: {generation_query.strip()}\n"
+                "Answer:"
+            )
+        else:
+            prompt = f"Question: {user_query}\nAnswer:"
+        scores = [r.similarity_score for r in retrieval_out.results]
+        return True, prompt, system_instruction, citations, context_used, scores
+
     def prepare_prompt(
         self,
         user_query: str,
         *,
         access_scope: Optional[AccessScope] = None,
+        generation_query: Optional[str] = None,
     ) -> tuple[
         bool,
         Optional[str],
@@ -84,24 +124,23 @@ class AdvancedRAGPipeline:
             )
         else:
             retrieval_out = self.retrieval_engine.retrieve(user_query)
-        self._thread_local.retrieval_output = retrieval_out
 
-        if not retrieval_out.evidence_found or not retrieval_out.results:
-            return (
-                False,
-                None,
-                None,
-                [],
-                [],
-                [r.similarity_score for r in retrieval_out.results],
+        evidence_found, prompt, system_instruction, citations, context_used, scores = (
+            self.build_prompt_from_retrieval(
+                user_query,
                 retrieval_out,
+                generation_query=generation_query,
             )
-
-        formatted_context, citations, context_used = build_grounded_context(retrieval_out.results)
-        system_instruction = GROUNDING_SYSTEM_PROMPT.format(context_blocks=formatted_context)
-        prompt = f"Question: {user_query}\nAnswer:"
-        scores = [r.similarity_score for r in retrieval_out.results]
-        return True, prompt, system_instruction, citations, context_used, scores, retrieval_out
+        )
+        return (
+            evidence_found,
+            prompt,
+            system_instruction,
+            citations,
+            context_used,
+            scores,
+            retrieval_out,
+        )
 
     def query_with_details(
         self,

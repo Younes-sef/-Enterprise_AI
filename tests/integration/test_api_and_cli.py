@@ -296,8 +296,9 @@ def test_api_health_ready_info_ingest_query_and_rejection(tmp_path: Path):
         assert body["skipped_unchanged"] is False
         assert body["visibility"] == "shared"
 
-        # No staged upload files remain on disk
-        assert not any(p.is_file() for p in (tmp_path / "uploads").rglob("*"))
+        # No staged temp upload files remain on disk; canonical source is retained
+        assert not list((tmp_path / "uploads").glob("upload_*"))
+        assert (tmp_path / "uploads" / "shared" / "arch.md").is_file()
 
         docs_res = client.get("/api/documents", headers=hdrs).json()
         assert docs_res["total_documents"] == 1
@@ -895,7 +896,7 @@ def test_cli_reports_actionable_qdrant_lock_error(tmp_path: Path, capsys):
     assert rc_query == 1
     assert "locked by another process" in capsys.readouterr().err
 
-    bad_mode_cfg = _make_settings(tmp_path, VECTOR_STORE_MODE="remote")
+    bad_mode_cfg = _make_settings(tmp_path, VECTOR_STORE_MODE="unsupported")
     assert cli_main(["serve"], app_settings=bad_mode_cfg) == 1
 
 
@@ -1292,3 +1293,880 @@ def test_cli_ingest_documents_and_delete_sync_with_app_db(tmp_path: Path, capsys
     store.closed = False
     assert cli_main(["delete", doc_id], runtime_factory=cli_factory, app_settings=cfg) == 0
     assert f"Deleted document {doc_id}" in capsys.readouterr().out
+
+
+# =============================================================================
+# Phase A: Scoped doc_ids, Overview Scaling, Retrieval Cache & Empty Doc Guard
+# =============================================================================
+
+
+def test_query_doc_ids_filtering_and_ownership_enforcement(tmp_path: Path):
+    cfg = _make_settings(tmp_path)
+    factory, *_ = _mock_runtime_factory(tmp_path, settings_override=cfg)
+    app = create_app(runtime_factory=factory, app_settings=cfg)
+
+    with TestClient(app) as client:
+        _, alice_hdrs = _register_user(client, "alice_docid@example.com")
+        _, bob_hdrs = _register_user(client, "bob_docid@example.com")
+
+        up_a1 = client.post(
+            "/api/ingest",
+            headers=alice_hdrs,
+            data={"visibility": "shared"},
+            files={"file": ("shared_beacon.txt", b"Alpha beacon shared frequency 777Hz.", "text/plain")},
+        )
+        assert up_a1.status_code == 200
+        doc_a1 = up_a1.json()["doc_id"]
+
+        up_a2 = client.post(
+            "/api/ingest",
+            headers=alice_hdrs,
+            data={"visibility": "private"},
+            files={"file": ("alice_priv_beacon.txt", b"Alpha beacon private frequency 888Hz.", "text/plain")},
+        )
+        assert up_a2.status_code == 200
+        doc_a2 = up_a2.json()["doc_id"]
+
+        up_b1 = client.post(
+            "/api/ingest",
+            headers=bob_hdrs,
+            data={"visibility": "private"},
+            files={"file": ("bob_priv_beacon.txt", b"Alpha beacon secret vault 999Hz.", "text/plain")},
+        )
+        assert up_b1.status_code == 200
+        doc_b1 = up_b1.json()["doc_id"]
+
+        # Targeting doc_a2 returns ONLY chunks from doc_a2
+        q_a2 = client.post(
+            "/api/query",
+            headers=alice_hdrs,
+            json={"question": "What is the alpha beacon frequency?", "doc_ids": [doc_a2]},
+        )
+        assert q_a2.status_code == 200
+        body_a2 = q_a2.json()
+        assert body_a2["evidence_found"] is True
+        assert {c["doc_id"] for c in body_a2["citations"]} == {doc_a2}
+
+        # Streaming endpoint honors doc_ids too
+        s_a1 = client.post(
+            "/api/query/stream",
+            headers=alice_hdrs,
+            json={"question": "What is the alpha beacon frequency?", "doc_ids": [doc_a1]},
+        )
+        assert s_a1.status_code == 200
+        events = _parse_sse_events(s_a1.text)
+        done_payload = next(p for name, p in events if name == "done")
+        assert done_payload["evidence_found"] is True
+        assert {c["doc_id"] for c in done_payload["citations"]} == {doc_a1}
+
+        # Alice naming Bob's private doc_id is strictly blocked
+        q_bob = client.post(
+            "/api/query",
+            headers=alice_hdrs,
+            json={"question": "What is the alpha beacon secret vault?", "doc_ids": [doc_b1]},
+        )
+        assert q_bob.status_code == 200
+        assert q_bob.json()["evidence_found"] is False
+        assert q_bob.json()["citations"] == []
+
+        # Explicit empty doc_ids list refuses cleanly
+        q_empty = client.post(
+            "/api/query",
+            headers=alice_hdrs,
+            json={"question": "What is the alpha beacon frequency?", "doc_ids": []},
+        )
+        assert q_empty.status_code == 200
+        assert q_empty.json()["evidence_found"] is False
+
+
+def test_overview_multidoc_scaling_and_filename_targeting(tmp_path: Path):
+    cfg = _make_settings(tmp_path)
+    factory, *_ = _mock_runtime_factory(tmp_path, settings_override=cfg)
+    app = create_app(runtime_factory=factory, app_settings=cfg)
+
+    with TestClient(app) as client:
+        _, hdrs = _register_user(client, "overview_scale@example.com")
+
+        for i in range(10):
+            r = client.post(
+                "/api/ingest",
+                headers=hdrs,
+                data={"visibility": "private"},
+                files={"file": (f"module_{i:02d}.txt", f"Module {i:02d} specification summary.".encode(), "text/plain")},
+            )
+            assert r.status_code == 200
+
+        target = client.post(
+            "/api/ingest",
+            headers=hdrs,
+            data={"visibility": "private"},
+            files={"file": ("target_report.txt", b"Target report executive architectural highlights.", "text/plain")},
+        )
+        assert target.status_code == 200
+
+        # General overview scales past old 8-chunk cap and covers >8 docs
+        q_all = client.post(
+            "/api/query",
+            headers=hdrs,
+            json={"question": "Summarize all documents", "scope": "all"},
+        )
+        assert q_all.status_code == 200
+        all_body = q_all.json()
+        assert all_body["evidence_found"] is True
+        assert len({c["doc_id"] for c in all_body["citations"]}) > 8
+
+        # Filename-targeted overview focuses on the named document
+        q_target = client.post(
+            "/api/query",
+            headers=hdrs,
+            json={"question": "Summarize target_report.txt", "scope": "all"},
+        )
+        assert q_target.status_code == 200
+        target_body = q_target.json()
+        assert target_body["evidence_found"] is True
+        assert {c["file_name"] for c in target_body["citations"]} == {"target_report.txt"}
+
+
+def test_retrieval_ttl_cache_hit_and_mutation_invalidation(tmp_path: Path):
+    cfg = _make_settings(tmp_path, RETRIEVAL_CACHE_TTL_SECONDS=60.0, RETRIEVAL_CACHE_MAX_SIZE=16)
+    factory, _emb, _store, _bm25, reranker = _mock_runtime_factory(tmp_path, settings_override=cfg)
+    app = create_app(runtime_factory=factory, app_settings=cfg)
+
+    with TestClient(app) as client:
+        _, hdrs = _register_user(client, "cache_user@example.com")
+        up1 = client.post(
+            "/api/ingest",
+            headers=hdrs,
+            data={"visibility": "private"},
+            files={"file": ("cache_alpha.txt", b"Alpha beacon frequency is 440Hz.", "text/plain")},
+        )
+        assert up1.status_code == 200
+        doc1_id = up1.json()["doc_id"]
+
+        # First query misses cache -> 1 rerank call
+        r1 = client.post("/api/query", headers=hdrs, json={"question": "What is the alpha beacon frequency?"})
+        assert r1.status_code == 200 and r1.json()["evidence_found"] is True
+        assert reranker.rerank_calls == 1
+
+        # Second identical query hits cache -> still 1 rerank call
+        r2 = client.post("/api/query", headers=hdrs, json={"question": "What is the alpha beacon frequency?"})
+        assert r2.status_code == 200 and r2.json()["evidence_found"] is True
+        assert reranker.rerank_calls == 1
+
+        # Streaming identical query & scope shares the cached retrieval -> still 1
+        s1 = client.post("/api/query/stream", headers=hdrs, json={"question": "What is the alpha beacon frequency?"})
+        assert s1.status_code == 200
+        assert reranker.rerank_calls == 1
+
+        # Different doc_ids key misses cache -> 2 rerank calls
+        r3 = client.post(
+            "/api/query",
+            headers=hdrs,
+            json={"question": "What is the alpha beacon frequency?", "doc_ids": [doc1_id]},
+        )
+        assert r3.status_code == 200
+        assert reranker.rerank_calls == 2
+
+        # Ingesting another doc invalidates cache -> repeated query runs retrieval again (3)
+        up2 = client.post(
+            "/api/ingest",
+            headers=hdrs,
+            data={"visibility": "private"},
+            files={"file": ("cache_beta.txt", b"Beta beacon frequency is 520Hz.", "text/plain")},
+        )
+        assert up2.status_code == 200
+        doc2_id = up2.json()["doc_id"]
+
+        r4 = client.post("/api/query", headers=hdrs, json={"question": "What is the alpha beacon frequency?"})
+        assert r4.status_code == 200
+        assert reranker.rerank_calls == 3
+
+        # Deleting a doc invalidates cache -> repeated query runs retrieval again (4)
+        del_resp = client.delete(f"/api/documents/{doc2_id}", headers=hdrs)
+        assert del_resp.status_code == 200
+        r5 = client.post("/api/query", headers=hdrs, json={"question": "What is the alpha beacon frequency?"})
+        assert r5.status_code == 200
+        assert reranker.rerank_calls == 4
+
+
+def test_empty_document_rejected_cleanly_in_api_and_cli(tmp_path: Path):
+    cfg = _make_settings(tmp_path)
+    factory, _emb, store, _bm25, _rer = _mock_runtime_factory(tmp_path, settings_override=cfg)
+    app = create_app(runtime_factory=factory, app_settings=cfg)
+
+    with TestClient(app) as client:
+        _, hdrs = _register_user(client, "empty_guard@example.com")
+        resp = client.post(
+            "/api/ingest",
+            headers=hdrs,
+            data={"visibility": "private"},
+            files={"file": ("blank.txt", b"   \n\t  \n", "text/plain")},
+        )
+        assert resp.status_code == 422
+        assert "no extractable text" in resp.text.lower()
+
+        docs = client.get("/api/documents", headers=hdrs)
+        assert docs.status_code == 200
+        assert docs.json()["documents"] == []
+        assert client.get("/ready").json()["status"] == "ready"
+
+    empty_cli = tmp_path / "empty_cli.txt"
+    empty_cli.write_text("  \n\t ", encoding="utf-8")
+    store.closed = False
+    assert cli_main(["ingest", str(empty_cli)], runtime_factory=lambda **kw: factory(**kw), app_settings=cfg) == 1
+
+
+def test_followup_rewrite_prompt_preserves_followup_language():
+    from types import SimpleNamespace
+    from ragflow.api import _contextualize_followup_query
+    from ragflow.core.models import TokenTelemetry
+    from ragflow.storage.app_db import MessageRecord
+
+    captured: list[tuple[str, str]] = []
+
+    class SpyRewriteLLM:
+        def generate(self, prompt, system_instruction=None):
+            captured.append((system_instruction or "", prompt))
+            return "What format is used for medical MRI?", TokenTelemetry(latency_ms=1.0)
+
+    fake_rt = SimpleNamespace(
+        settings=SimpleNamespace(ENABLE_QUERY_REWRITING=True, LLM_PROVIDER="gemini"),
+        llm_client=SpyRewriteLLM(),
+    )
+    history = [
+        MessageRecord(
+            id="u1", conversation_id="c1", role="user",
+            content="Quel format est utilisé en imagerie médicale ?",
+            rewritten_query=None, evidence_found=True, citations=[], context_used=[],
+            retrieval_scores=[], telemetry={}, created_at="t1",
+        ),
+        MessageRecord(
+            id="a1", conversation_id="c1", role="assistant",
+            content="Le format DICOM est utilisé en imagerie médicale.",
+            rewritten_query=None, evidence_found=True, citations=[], context_used=[],
+            retrieval_scores=[], telemetry={}, created_at="t2",
+        ),
+    ]
+    rewritten = _contextualize_followup_query(fake_rt, "What about its archiving format?", history)
+    assert rewritten == "What format is used for medical MRI?"
+    assert len(captured) == 1
+    sys_prompt, user_prompt = captured[0]
+    assert "follow-up question" in sys_prompt.lower()
+    assert "language" in sys_prompt.lower()
+    assert "What about its archiving format?" in user_prompt
+
+
+# =============================================================================
+# Phase B Stage 1: O(1) Parity Read Path, Remote Qdrant Routing & Delete Hardening
+# =============================================================================
+
+
+def test_list_and_get_documents_avoid_full_qdrant_scroll(tmp_path: Path):
+    cfg = _make_settings(tmp_path)
+    factory, _emb, store, _bm25, _rer = _mock_runtime_factory(tmp_path, settings_override=cfg)
+
+    scroll_calls = 0
+
+    def spy_get_doc_chunk_counts():
+        nonlocal scroll_calls
+        scroll_calls += 1
+        counts: Dict[str, int] = {}
+        for c in store.chunks.values():
+            counts[c.metadata.doc_id] = counts.get(c.metadata.doc_id, 0) + 1
+        return counts
+
+    def spy_count_doc_chunks(doc_id: str) -> int:
+        return sum(1 for c in store.chunks.values() if c.metadata.doc_id == doc_id)
+
+    store.get_doc_chunk_counts = spy_get_doc_chunk_counts  # type: ignore[attr-defined]
+    store.count_document_chunks = spy_count_doc_chunks  # type: ignore[attr-defined]
+
+    app = create_app(runtime_factory=factory, app_settings=cfg)
+    with TestClient(app) as client:
+        _, hdrs = _register_user(client, "o1_parity@example.com")
+        up = client.post(
+            "/api/ingest",
+            headers=hdrs,
+            data={"visibility": "private"},
+            files={"file": ("o1_doc.txt", b"O1 parity verification text.", "text/plain")},
+        )
+        assert up.status_code == 200
+        doc_id = up.json()["doc_id"]
+
+        # Normal list & single-doc inspection must NOT scroll the whole vector store
+        scroll_calls = 0
+        r_list = client.get("/api/documents", headers=hdrs)
+        assert r_list.status_code == 200
+        assert r_list.json()["documents"][0]["in_sync"] is True
+        r_one = client.get(f"/api/documents/{doc_id}", headers=hdrs)
+        assert r_one.status_code == 200
+        assert r_one.json()["in_sync"] is True
+        assert scroll_calls == 0
+
+        # Explicit ?verify_parity=true triggers full parity audit
+        r_verify = client.get("/api/documents?verify_parity=true", headers=hdrs)
+        assert r_verify.status_code == 200
+        assert scroll_calls == 1
+
+
+def test_delete_document_db_failure_marks_runtime_degraded(tmp_path: Path, monkeypatch):
+    cfg = _make_settings(tmp_path)
+    factory, *_ = _mock_runtime_factory(tmp_path, settings_override=cfg)
+    runtime = factory(allowed_base_dir=tmp_path)
+
+    doc = tmp_path / "db_fail_del.txt"
+    doc.write_text("Delete DB failure recovery payload.", encoding="utf-8")
+    out = runtime.ingest_file(doc)
+    assert runtime.app_db is not None
+
+    def fail_db_del(_doc_id: str):
+        raise RuntimeError("Simulated SQLite delete failure")
+
+    monkeypatch.setattr(runtime.app_db, "delete_document", fail_db_del)
+    with pytest.raises(RuntimeError, match="Simulated SQLite delete failure"):
+        runtime.delete_document(out.doc_id)
+
+    assert runtime.is_degraded is True
+    assert out.doc_id in runtime._degraded_doc_ids
+    rec = runtime.app_db.get_document(out.doc_id)
+    assert rec is not None and rec.status == "degraded"
+    runtime.close()
+
+
+def test_cli_serve_and_runtime_mode_dispatch(tmp_path: Path, monkeypatch):
+    import sys
+    from types import ModuleType
+
+    called_runs: list[tuple[str, str, int, int]] = []
+    fake_uvicorn = ModuleType("uvicorn")
+
+    def fake_run(app_str: str, host: str, port: int, workers: int = 1):
+        called_runs.append((app_str, host, port, workers))
+
+    fake_uvicorn.run = fake_run  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "uvicorn", fake_uvicorn)
+
+    local_cfg = _make_settings(tmp_path, VECTOR_STORE_MODE="local", API_WORKERS=4)
+    assert cli_main(["serve", "--workers", "4"], app_settings=local_cfg) == 0
+    assert called_runs[-1] == ("ragflow.api:app", "127.0.0.1", 8000, 1)
+
+    remote_cfg = _make_settings(tmp_path, VECTOR_STORE_MODE="remote", API_WORKERS=3)
+    assert cli_main(["serve", "--workers", "3"], app_settings=remote_cfg) == 0
+    assert called_runs[-1] == ("ragflow.api:app", "127.0.0.1", 8000, 3)
+
+    bad_cfg = _make_settings(tmp_path, VECTOR_STORE_MODE="bogus")
+    assert cli_main(["serve"], app_settings=bad_cfg) == 1
+    with pytest.raises(ValueError, match="Unsupported VECTOR_STORE_MODE"):
+        create_runtime(app_settings=bad_cfg, warmup=False)
+
+
+def test_runtime_sparse_backend_selection_and_sqlite_fts5_e2e(tmp_path: Path):
+    from ragflow.services.retrieval.sqlite_fts5_retriever import SQLiteFTS5Retriever
+
+    fts_cfg = _make_settings(tmp_path, SPARSE_BACKEND="sqlite_fts5")
+    emb = DeterministicEmbedder()
+    store = CountingInMemoryVectorStore()
+    rt = create_runtime(
+        app_settings=fts_cfg,
+        allowed_base_dir=tmp_path,
+        embedder=emb,
+        vector_store=store,
+        reranker=SpyReranker(),
+        llm_client=MockLLMClient(),
+        warmup=True,
+    )
+    assert isinstance(rt.sparse_retriever, SQLiteFTS5Retriever)
+
+    doc = tmp_path / "fts_e2e.txt"
+    doc.write_text("SQLite FTS5 beacon latency is 12ms.", encoding="utf-8")
+    out = rt.ingest_file(doc)
+    assert out.chunks_indexed == 1
+    assert rt.list_documents()[0]["doc_id"] == out.doc_id
+    resp = rt.query("What is the SQLite FTS5 beacon latency?")
+    assert resp.evidence_found is True
+    assert rt.is_document_in_sync(out.doc_id, expected_chunks=1) is True
+    rt.close()
+
+    bm25_cfg = _make_settings(tmp_path / "bm25_sub", SPARSE_BACKEND="bm25_json")
+    rt_json = create_runtime(
+        app_settings=bm25_cfg,
+        allowed_base_dir=tmp_path,
+        embedder=DeterministicEmbedder(),
+        vector_store=CountingInMemoryVectorStore(),
+        reranker=SpyReranker(),
+        llm_client=MockLLMClient(),
+        warmup=False,
+    )
+    assert isinstance(rt_json.sparse_retriever, BM25Retriever)
+    rt_json.close()
+
+
+# =============================================================================
+# Phase B Stage 3: Source Retention, Download & Re-indexing
+# =============================================================================
+
+
+def test_source_file_retention_download_reindex_and_delete_cleanup(tmp_path: Path):
+    cfg = _make_settings(tmp_path, RETAIN_SOURCE_FILES=True)
+    factory, _emb, store, _bm25, _rer = _mock_runtime_factory(tmp_path, settings_override=cfg)
+    app = create_app(runtime_factory=factory, app_settings=cfg)
+
+    priv_bytes = b"Alice private architectural notes v1."
+    shared_bytes = b"Shared team deployment runbook v1."
+
+    with TestClient(app) as client:
+        _, alice_hdrs = _register_user(client, "retain_alice@example.com")
+        _, bob_hdrs = _register_user(client, "retain_bob@example.com")
+
+        up_priv = client.post(
+            "/api/ingest",
+            headers=alice_hdrs,
+            data={"visibility": "private"},
+            files={"file": ("priv_notes.txt", priv_bytes, "text/plain")},
+        )
+        assert up_priv.status_code == 200
+        priv_id = up_priv.json()["doc_id"]
+
+        up_shared = client.post(
+            "/api/ingest",
+            headers=alice_hdrs,
+            data={"visibility": "shared"},
+            files={"file": ("shared_runbook.txt", shared_bytes, "text/plain")},
+        )
+        assert up_shared.status_code == 200
+        shared_id = up_shared.json()["doc_id"]
+
+        doc_info = client.get(f"/api/documents/{priv_id}", headers=alice_hdrs).json()
+        assert doc_info["has_source_file"] is True
+
+        # Owner downloads private doc; shared doc downloadable by Bob; Bob blocked from private doc
+        dl_priv = client.get(f"/api/documents/{priv_id}/download", headers=alice_hdrs)
+        assert dl_priv.status_code == 200
+        assert dl_priv.content == priv_bytes
+
+        dl_bob_shared = client.get(f"/api/documents/{shared_id}/download", headers=bob_hdrs)
+        assert dl_bob_shared.status_code == 200
+        assert dl_bob_shared.content == shared_bytes
+
+        assert client.get(f"/api/documents/{priv_id}/download", headers=bob_hdrs).status_code == 403
+        assert client.get("/api/documents/nonexistent/download", headers=alice_hdrs).status_code == 404
+
+        # Simulate lost vectors -> reindex restores chunks from retained file
+        store.chunks = {k: v for k, v in store.chunks.items() if v.metadata.doc_id != priv_id}
+        assert client.get(f"/api/documents/{priv_id}", headers=alice_hdrs).json()["in_sync"] is False
+
+        assert client.post(f"/api/documents/{priv_id}/reindex", headers=bob_hdrs).status_code == 403
+        assert client.post(f"/api/documents/{shared_id}/reindex", headers=bob_hdrs).status_code == 403
+
+        reidx = client.post(f"/api/documents/{priv_id}/reindex", headers=alice_hdrs)
+        assert reidx.status_code == 200
+        assert reidx.json()["doc_id"] == priv_id
+        assert reidx.json()["chunks_indexed"] >= 1
+        assert client.get(f"/api/documents/{priv_id}", headers=alice_hdrs).json()["in_sync"] is True
+
+        # Delete removes retained file on disk cleanly
+        retained_file = Path(cfg.UPLOAD_STORAGE_PATH) / "private" / doc_info["owner_id"] / "priv_notes.txt"
+        assert retained_file.exists()
+        assert client.delete(f"/api/documents/{priv_id}", headers=alice_hdrs).status_code == 200
+        assert not retained_file.exists()
+        assert client.get(f"/api/documents/{priv_id}/download", headers=alice_hdrs).status_code == 404
+
+
+def test_cli_ingest_and_reindex_from_retained_object_after_original_removed(tmp_path: Path, capsys):
+    cfg = _make_settings(tmp_path, RETAIN_SOURCE_FILES=True)
+    factory, _emb, store, _bm25, _rer = _mock_runtime_factory(tmp_path, settings_override=cfg)
+
+    src_dir = tmp_path / "external_docs"
+    src_dir.mkdir()
+    doc = src_dir / "cli_retained.txt"
+    doc.write_text("CLI retained beacon telemetry payload.", encoding="utf-8")
+
+    def cli_factory(**kwargs):
+        store.closed = False
+        return factory(**kwargs)
+
+    assert cli_main(["ingest", str(doc)], runtime_factory=cli_factory, app_settings=cfg) == 0
+    assert cli_main(["documents"], runtime_factory=cli_factory, app_settings=cfg) == 0
+    doc_id = capsys.readouterr().out.strip().split("\n")[-1].split(" | ", 1)[0]
+
+    # Delete original source outside uploads dir and clear vector store; CLI reindex still works!
+    doc.unlink()
+    store.chunks.clear()
+    assert cli_main(["reindex", doc_id], runtime_factory=cli_factory, app_settings=cfg) == 0
+    assert any(c.metadata.doc_id == doc_id for c in store.chunks.values())
+    assert cli_main(["reindex", "--all"], runtime_factory=cli_factory, app_settings=cfg) == 0
+
+
+def test_retain_source_files_false_disables_disk_retention(tmp_path: Path):
+    cfg = _make_settings(tmp_path, RETAIN_SOURCE_FILES=False)
+    factory, *_ = _mock_runtime_factory(tmp_path, settings_override=cfg)
+    app = create_app(runtime_factory=factory, app_settings=cfg)
+
+    with TestClient(app) as client:
+        _, hdrs = _register_user(client, "noretain@example.com")
+        up = client.post(
+            "/api/ingest",
+            headers=hdrs,
+            data={"visibility": "private"},
+            files={"file": ("ephemeral.txt", b"Do not retain this file.", "text/plain")},
+        )
+        assert up.status_code == 200
+        doc_id = up.json()["doc_id"]
+
+        info = client.get(f"/api/documents/{doc_id}", headers=hdrs).json()
+        assert info["has_source_file"] is False
+        assert client.get(f"/api/documents/{doc_id}/download", headers=hdrs).status_code == 404
+        assert client.post(f"/api/documents/{doc_id}/reindex", headers=hdrs).status_code == 404
+
+
+# =============================================================================
+# Phase B Stage 4: Durable Async Ingestion Jobs & Graceful Shutdown Drain
+# =============================================================================
+
+
+def test_async_ingest_202_job_polling_isolation_and_empty_failure(tmp_path: Path):
+    cfg = _make_settings(tmp_path, RETAIN_SOURCE_FILES=True)
+    factory, *_ = _mock_runtime_factory(tmp_path, settings_override=cfg)
+    app = create_app(runtime_factory=factory, app_settings=cfg)
+
+    with TestClient(app) as client:
+        _, alice_hdrs = _register_user(client, "async_alice@example.com")
+        _, bob_hdrs = _register_user(client, "async_bob@example.com")
+
+        r202 = client.post(
+            "/api/ingest?async=true",
+            headers=alice_hdrs,
+            data={"visibility": "private"},
+            files={"file": ("async_spec.txt", b"Async telemetry beacon is 960Hz.", "text/plain")},
+        )
+        assert r202.status_code == 202
+        job_body = r202.json()
+        job_id = job_body["job_id"]
+        doc_id = job_body["doc_id"]
+
+        # Non-owner cannot inspect Alice's job; unknown job is 404
+        assert client.get(f"/api/jobs/{job_id}", headers=bob_hdrs).status_code == 403
+        assert client.get("/api/jobs/nonexistent-job", headers=alice_hdrs).status_code == 404
+
+        # Poll until background job finishes
+        final_job = None
+        deadline = time.perf_counter() + 5.0
+        while time.perf_counter() < deadline:
+            res = client.get(f"/api/jobs/{job_id}", headers=alice_hdrs)
+            assert res.status_code == 200
+            final_job = res.json()
+            if final_job["status"] in {"ready", "failed"}:
+                break
+            time.sleep(0.02)
+
+        assert final_job is not None and final_job["status"] == "ready"
+        assert final_job["chunks_indexed"] >= 1
+        assert any(d["doc_id"] == doc_id for d in client.get("/api/documents", headers=alice_hdrs).json()["documents"])
+
+        # Empty async upload fails cleanly in background without polluting document catalog
+        r_empty = client.post(
+            "/api/ingest?async=true",
+            headers=alice_hdrs,
+            data={"visibility": "private"},
+            files={"file": ("blank_async.txt", b"   \n\t ", "text/plain")},
+        )
+        assert r_empty.status_code == 202
+        empty_job_id = r_empty.json()["job_id"]
+
+        empty_job = None
+        deadline = time.perf_counter() + 5.0
+        while time.perf_counter() < deadline:
+            empty_job = client.get(f"/api/jobs/{empty_job_id}", headers=alice_hdrs).json()
+            if empty_job["status"] in {"ready", "failed"}:
+                break
+            time.sleep(0.02)
+
+        assert empty_job is not None and empty_job["status"] == "failed"
+        assert "no extractable text" in (empty_job["error_message"] or "").lower()
+        assert len(client.get("/api/jobs", headers=alice_hdrs).json()["jobs"]) == 2
+        assert len(client.get("/api/documents", headers=alice_hdrs).json()["documents"]) == 1
+        assert not list((tmp_path / "uploads" / "jobs").glob("*"))
+
+
+def test_runtime_shutdown_drains_active_async_job_before_closing_stores(tmp_path: Path):
+    import threading
+
+    cfg = _make_settings(tmp_path)
+    factory, _emb, store, _bm25, _rer = _mock_runtime_factory(tmp_path, settings_override=cfg)
+    runtime = factory(allowed_base_dir=tmp_path)
+    assert runtime.app_db is not None
+
+    user = runtime.app_db.create_user("drain_user@example.com", "pw")
+    staged = tmp_path / "staged_drain.txt"
+    staged.write_text("Drain shutdown integrity payload.", encoding="utf-8")
+
+    started = threading.Event()
+    release = threading.Event()
+    orig_prep = runtime.ingestion_pipeline.prepare_chunks
+
+    def slow_prep(path, **kwargs):
+        started.set()
+        release.wait(timeout=5)
+        return orig_prep(path, **kwargs)
+
+    runtime.ingestion_pipeline.prepare_chunks = slow_prep  # type: ignore[method-assign]
+    job = runtime.submit_upload_job(staged, "drain_doc.txt", owner_id=user.id, visibility="private")
+    assert started.wait(timeout=5)
+
+    closer = threading.Thread(target=runtime.close)
+    closer.start()
+    time.sleep(0.05)
+    # Vector store remains open until background worker finishes
+    assert store.closed is False
+    release.set()
+    closer.join(timeout=5)
+    assert store.closed is True
+
+    # Reopen AppDatabase cleanly to inspect persisted job state
+    from ragflow.storage.app_db import AppDatabase
+
+    check_db = AppDatabase(cfg.app_db_path)
+    try:
+        persisted = check_db.get_ingestion_job(job.job_id)
+        assert persisted is not None and persisted.status == "ready"
+        assert persisted.chunks_indexed >= 1
+    finally:
+        check_db.close()
+
+
+def test_overview_typos_chapter_hint_and_language_directive_followup(tmp_path: Path):
+    from ragflow.api import _needs_followup_contextualization
+    from ragflow.core.models import TokenTelemetry as _TokenTelemetry
+    from ragflow.pipelines._shared import GROUNDING_SYSTEM_PROMPT
+    from ragflow.runtime import is_overview_query
+
+    assert "same language as the user's question" in GROUNDING_SYSTEM_PROMPT.lower()
+    assert is_overview_query("sumerize the chp 3 but in english") is True
+    assert _needs_followup_contextualization("no in english") is True
+    assert _needs_followup_contextualization("shorter please") is True
+
+    cfg = _make_settings(tmp_path, ENABLE_QUERY_REWRITING=True, LLM_PROVIDER="gemini")
+    emb = DeterministicEmbedder()
+    store = CountingInMemoryVectorStore()
+    bm25 = BM25Retriever(storage_path=cfg.bm25_path)
+    reranker = SpyReranker()
+
+    captured_prompts: list[str] = []
+
+    class SpyLanguageLLM:
+        def generate(self, prompt: str, system_instruction: Optional[str] = None):
+            captured_prompts.append(prompt)
+            if "Standalone Question:" in prompt:
+                return "What is image segmentation?", _TokenTelemetry(latency_ms=1.0)
+            return "Image segmentation partitions an image into regions.", _TokenTelemetry(latency_ms=2.0)
+
+    rt = create_runtime(
+        app_settings=cfg,
+        allowed_base_dir=tmp_path,
+        embedder=emb,
+        vector_store=store,
+        sparse_retriever=bm25,
+        reranker=reranker,
+        llm_client=SpyLanguageLLM(),
+        warmup=False,
+    )
+    app = create_app(runtime_factory=lambda: rt, app_settings=cfg)
+
+    with TestClient(app) as client:
+        _, hdrs = _register_user(client, "lang_fix@example.com")
+        client.post(
+            "/api/ingest",
+            headers=hdrs,
+            data={"visibility": "private"},
+            files={"file": ("TAI_Chap1.txt", b"Chapter 1 pixel resolution fundamentals.", "text/plain")},
+        )
+        client.post(
+            "/api/ingest",
+            headers=hdrs,
+            data={"visibility": "private"},
+            files={
+                "file": (
+                    "TAI_Chap3.txt",
+                    b"La segmentation d'images partitionne une image en regions.",
+                    "text/plain",
+                )
+            },
+        )
+
+        # Typo 'sumerize the chp 3 but in english' enters overview mode & targets TAI_Chap3.txt
+        ov = client.post(
+            "/api/query",
+            headers=hdrs,
+            json={"question": "sumerize the chp 3 but in english"},
+        )
+        assert ov.status_code == 200
+        assert ov.json()["evidence_found"] is True
+        assert {c["file_name"] for c in ov.json()["citations"]} == {"TAI_Chap3.txt"}
+
+        # Multi-turn directive follow-up: 'no in english' rewrites for search AND preserves instruction for LLM
+        t1 = client.post(
+            "/api/query",
+            headers=hdrs,
+            json={"question": "What is segmentation dimage?"},
+        )
+        assert t1.status_code == 200 and t1.json()["evidence_found"] is True
+        conv_id = t1.json()["conversation_id"]
+
+        captured_prompts.clear()
+        t2 = client.post(
+            "/api/query",
+            headers=hdrs,
+            json={"conversation_id": conv_id, "question": "no in english"},
+        )
+        assert t2.status_code == 200
+        t2_body = t2.json()
+        assert t2_body["evidence_found"] is True
+        assert t2_body["rewritten_query"] == "What is image segmentation?"
+        # Last LLM prompt received BOTH rewritten search query and user's 'no in english' instruction
+        assert "no in english" in captured_prompts[-1]
+        assert "What is image segmentation?" in captured_prompts[-1]
+
+
+# =============================================================================
+# Phase C: HttpOnly Cookies, CSRF, Security Headers, Rate Limits, Metrics & Admin
+# =============================================================================
+
+
+def test_httponly_cookie_auth_csrf_protection_and_logout(tmp_path: Path):
+    cfg = _make_settings(tmp_path)
+    factory, *_ = _mock_runtime_factory(tmp_path, settings_override=cfg)
+    app = create_app(runtime_factory=factory, app_settings=cfg)
+
+    with TestClient(app) as client:
+        reg = client.post(
+            "/api/auth/register",
+            json={"email": "cookie_user@example.com", "password": "StrongPass123!"},
+        )
+        assert reg.status_code == 201
+        assert cfg.AUTH_COOKIE_NAME in client.cookies
+        csrf_val = client.cookies.get(cfg.CSRF_COOKIE_NAME)
+        assert csrf_val
+
+        # Cookie auth works for GET without Bearer header
+        me_resp = client.get("/api/auth/me")
+        assert me_resp.status_code == 200
+        assert me_resp.json()["email"] == "cookie_user@example.com"
+
+        # Cookie-authenticated POST without X-CSRF-Token is rejected (403)
+        no_csrf = client.post("/api/query", json={"question": "Hello?"})
+        assert no_csrf.status_code == 403
+        assert "csrf" in no_csrf.text.lower()
+
+        # Cookie-authenticated POST WITH valid X-CSRF-Token succeeds
+        with_csrf = client.post(
+            "/api/query",
+            headers={"X-CSRF-Token": csrf_val},
+            json={"question": "Hello?"},
+        )
+        assert with_csrf.status_code == 200
+
+        # Logout revokes session & clears cookies
+        saved_cookie = client.cookies.get(cfg.AUTH_COOKIE_NAME)
+        out = client.post("/api/auth/logout", headers={"X-CSRF-Token": csrf_val})
+        assert out.status_code == 200
+        assert client.get("/api/auth/me").status_code == 401
+        # Replay of old cookie token still rejected due to bumped token_version
+        client.cookies.set(cfg.AUTH_COOKIE_NAME, saved_cookie or "")
+        assert client.get("/api/auth/me").status_code == 401
+
+
+def test_security_headers_prod_cors_guard_and_auth_rate_limit(tmp_path: Path):
+    bad_prod = _make_settings(
+        tmp_path,
+        ENVIRONMENT="production",
+        AUTH_SECRET_KEY="P" * 32,
+        CORS_ORIGINS="*",
+    )
+    with pytest.raises(RuntimeError, match="CORS_ORIGINS"):
+        create_app(app_settings=bad_prod)
+
+    cfg = _make_settings(
+        tmp_path,
+        ENVIRONMENT="production",
+        AUTH_SECRET_KEY="S" * 32,
+        CORS_ORIGINS="https://app.example.com",
+        AUTH_RATE_LIMIT_PER_MINUTE=2,
+        RATE_LIMIT_REQUESTS_PER_MINUTE=0,
+        INGEST_RATE_LIMIT_PER_MINUTE=0,
+    )
+    factory, *_ = _mock_runtime_factory(tmp_path, settings_override=cfg)
+    app = create_app(runtime_factory=factory, app_settings=cfg)
+
+    with TestClient(app) as client:
+        h = client.get("/api/health")
+        assert h.status_code == 200
+        assert h.headers.get("X-Content-Type-Options") == "nosniff"
+        assert h.headers.get("X-Frame-Options") == "DENY"
+        assert "Strict-Transport-Security" in h.headers
+
+        # Auth rate limiter caps repeated login/register bursts independently of query limiter
+        client.post("/api/auth/login", json={"email": "nobody@example.com", "password": "WrongPass123!"})
+        client.post("/api/auth/login", json={"email": "nobody@example.com", "password": "WrongPass123!"})
+        blocked = client.post(
+            "/api/auth/login",
+            headers={"X-Forwarded-For": "10.0.0.99"},
+            json={"email": "nobody@example.com", "password": "WrongPass123!"},
+        )
+        assert blocked.status_code == 429
+
+
+def test_metrics_and_admin_user_session_revocation(tmp_path: Path):
+    cfg = _make_settings(tmp_path, METRICS_PUBLIC=False)
+    factory, *_ = _mock_runtime_factory(tmp_path, settings_override=cfg)
+    app = create_app(runtime_factory=factory, app_settings=cfg)
+
+    with TestClient(app) as client:
+        # /metrics requires auth when METRICS_PUBLIC=False
+        assert client.get("/metrics").status_code == 401
+
+        alice, alice_hdrs = _register_user(client, "c_admin@example.com")
+        bob, bob_hdrs = _register_user(client, "c_member@example.com")
+        assert alice["role"] == "admin"
+        assert bob["role"] == "user"
+
+        client.post(
+            "/api/ingest",
+            headers=alice_hdrs,
+            data={"visibility": "shared"},
+            files={"file": ("ops_doc.txt", b"Alpha beacon frequency is 440Hz.", "text/plain")},
+        )
+        client.post("/api/query", headers=alice_hdrs, json={"question": "What is the alpha beacon frequency?"})
+        client.post("/api/query", headers=alice_hdrs, json={"question": "What is the alpha beacon frequency?"})
+        client.post("/api/query", headers=alice_hdrs, json={"question": "Unrelated medical ibuprofen question?"})
+
+        m_json = client.get("/api/metrics", headers=alice_hdrs).json()
+        assert m_json["ingest_commits_total"] == 1
+        assert m_json["rag_queries_total"] == 3
+        assert m_json["rag_cache_hits_total"] == 1
+        assert m_json["rag_cache_misses_total"] == 2
+        assert m_json["rag_evidence_rejections_total"] == 1
+
+        prom = client.get("/metrics", headers=alice_hdrs)
+        assert prom.status_code == 200
+        assert "ragflow_rag_cache_hits_total 1" in prom.text
+
+        # Non-admin blocked from admin user list / revocation
+        assert client.get("/api/admin/users", headers=bob_hdrs).status_code == 403
+        assert client.post(f"/api/admin/users/{alice['id']}/revoke", headers=bob_hdrs).status_code == 403
+
+        users_res = client.get("/api/admin/users", headers=alice_hdrs)
+        assert users_res.status_code == 200
+        assert "password_hash" not in users_res.text
+        assert users_res.json()["total_users"] == 2
+
+        rev = client.post(f"/api/admin/users/{bob['id']}/revoke", headers=alice_hdrs)
+        assert rev.status_code == 200
+        assert rev.json()["token_version"] == 2
+        assert client.get("/api/auth/me", headers=bob_hdrs).status_code == 401
+
+
+
+
+
+
+

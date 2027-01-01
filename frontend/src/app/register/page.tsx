@@ -8,7 +8,7 @@ import { ApiError, api } from "@/lib/api";
 
 export default function RegisterPage() {
   const router = useRouter();
-  const { user, loading, loginWithToken } = useAuth();
+  const { user, loading, setSessionUser } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -30,7 +30,7 @@ export default function RegisterPage() {
     setSubmitting(true);
     try {
       const res = await api.register(email.trim(), password);
-      loginWithToken(res.access_token, res.user);
+      setSessionUser(res.user);
       router.replace("/");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Registration failed.");

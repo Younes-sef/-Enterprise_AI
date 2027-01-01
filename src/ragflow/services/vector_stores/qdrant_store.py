@@ -3,99 +3,31 @@ import os
 import threading
 from pathlib import Path
 from typing import List, Optional, Sequence
+
+from loguru import logger
 from qdrant_client import QdrantClient
 from qdrant_client.http import models as qmodels
+
 from ragflow.config import settings
 from ragflow.core.models import ChunkMetadata, DocumentChunk, RetrievalResult
 from ragflow.interfaces.contracts import VectorStore
 from ragflow.services.security.scope import AccessScope
 
 
-class QdrantLocalStore(VectorStore):
-    """Qdrant Local vector database adapter with idempotent upserts, orphan purging, and refcounted lifecycle."""
+class _BaseQdrantStore(VectorStore):
+    """Shared Qdrant collection, indexing, filtering, search, purge, and count operations."""
 
-    _instances: dict[str, QdrantClient] = {}
-    _refcounts: dict[str, int] = {}
-    _atexit_registered: bool = False
-    _lock = threading.RLock()
-
-    def __init__(
-        self,
-        storage_path: Path | str | None = None,
-        collection_name: str | None = None,
-        vector_size: int = 384,  # BAAI/bge-small-en-v1.5 dimension
-    ):
-        resolved_path = Path(storage_path or settings.qdrant_path).resolve()
-        self.storage_path = os.path.normcase(str(resolved_path))
-        self.collection_name = collection_name or settings.QDRANT_COLLECTION_NAME
-        self.vector_size = vector_size
-        self._closed = False
-
-        with QdrantLocalStore._lock:
-            if not QdrantLocalStore._atexit_registered:
-                atexit.register(QdrantLocalStore.close_all)
-                QdrantLocalStore._atexit_registered = True
-
-            # Reuse existing client for the same canonical path within process to respect SQLite lock
-            if self.storage_path not in QdrantLocalStore._instances:
-                QdrantLocalStore._instances[self.storage_path] = QdrantClient(path=str(resolved_path))
-                QdrantLocalStore._refcounts[self.storage_path] = 0
-
-            QdrantLocalStore._refcounts[self.storage_path] = (
-                QdrantLocalStore._refcounts.get(self.storage_path, 0) + 1
-            )
-            self.client = QdrantLocalStore._instances[self.storage_path]
-        try:
-            self._ensure_collection()
-        except Exception:
-            self.close()
-            raise
-
-    def __enter__(self) -> "QdrantLocalStore":
-        if self._closed:
-            raise RuntimeError("Cannot enter context on a closed QdrantLocalStore.")
-        return self
-
-    def __exit__(self, exc_type, exc_val, exc_tb) -> None:
-        self.close()
-
-    def close(self) -> None:
-        """Idempotently release this store's reference and close the client if no active owners remain."""
-        with QdrantLocalStore._lock:
-            if self._closed:
-                return
-            self._closed = True
-
-            refcount = QdrantLocalStore._refcounts.get(self.storage_path, 0) - 1
-            if refcount <= 0:
-                QdrantLocalStore._refcounts.pop(self.storage_path, None)
-                client = QdrantLocalStore._instances.pop(self.storage_path, None)
-                if client is not None:
-                    try:
-                        client.close()
-                    except Exception:
-                        pass
-            else:
-                QdrantLocalStore._refcounts[self.storage_path] = refcount
-
-    @classmethod
-    def close_all(cls) -> None:
-        """Close all cached QdrantClient instances cleanly."""
-        with cls._lock:
-            for client in list(cls._instances.values()):
-                try:
-                    client.close()
-                except Exception:
-                    pass
-            cls._instances.clear()
-            cls._refcounts.clear()
+    collection_name: str
+    vector_size: int
+    client: QdrantClient
+    _closed: bool
 
     def _ensure_open(self) -> None:
-        if self._closed or self.storage_path not in QdrantLocalStore._instances:
-            raise RuntimeError("QdrantLocalStore is closed.")
+        if self._closed:
+            raise RuntimeError(f"{type(self).__name__} is closed.")
 
-    def _ensure_collection(self) -> None:
-        """Create Qdrant collection if not already initialized."""
+    def _ensure_collection(self, *, ensure_payload_indexes: bool = False) -> None:
+        """Create Qdrant collection (and remote payload indexes) idempotently."""
         collections = self.client.get_collections().collections
         exists = any(c.name == self.collection_name for c in collections)
         if not exists:
@@ -106,6 +38,30 @@ class QdrantLocalStore(VectorStore):
                     distance=qmodels.Distance.COSINE,
                 ),
             )
+        if ensure_payload_indexes:
+            for field_name in (
+                "metadata.doc_id",
+                "metadata.tenant_id",
+                "metadata.extra.visibility",
+            ):
+                try:
+                    self.client.create_payload_index(
+                        collection_name=self.collection_name,
+                        field_name=field_name,
+                        field_schema=qmodels.PayloadSchemaType.KEYWORD,
+                    )
+                except Exception as exc:
+                    logger.debug(f"Qdrant payload index '{field_name}' skipped: {exc}")
+
+    def ping(self) -> bool:
+        """Return True if the Qdrant backend is open and reachable."""
+        if self._closed:
+            return False
+        try:
+            self.client.get_collections()
+            return True
+        except Exception:
+            return False
 
     def upsert_chunks(self, chunks: Sequence[DocumentChunk]) -> int:
         """Idempotently insert or update document chunks."""
@@ -155,7 +111,6 @@ class QdrantLocalStore(VectorStore):
             ]
         )
 
-        # Collect all stale IDs across every scroll page before mutating the collection
         stale_ids: List[str] = []
         offset = None
         while True:
@@ -198,41 +153,55 @@ class QdrantLocalStore(VectorStore):
             ),
         ]
         if access_scope.scope == "shared":
-            return qmodels.Filter(should=shared_conds)
+            vis_filter: qmodels.Filter = qmodels.Filter(should=shared_conds)
+        else:
+            user_id = access_scope.user_id or "__none__"
+            private_filter = qmodels.Filter(
+                must=[
+                    qmodels.FieldCondition(
+                        key="metadata.extra.visibility",
+                        match=qmodels.MatchValue(value="private"),
+                    ),
+                    qmodels.FieldCondition(
+                        key="metadata.tenant_id",
+                        match=qmodels.MatchValue(value=user_id),
+                    ),
+                ]
+            )
+            if access_scope.scope == "private":
+                vis_filter = private_filter
+            else:
+                vis_filter = qmodels.Filter(should=[*shared_conds, private_filter])
 
-        user_id = access_scope.user_id or "__none__"
-        private_filter = qmodels.Filter(
-            must=[
-                qmodels.FieldCondition(
-                    key="metadata.extra.visibility",
-                    match=qmodels.MatchValue(value="private"),
-                ),
-                qmodels.FieldCondition(
-                    key="metadata.tenant_id",
-                    match=qmodels.MatchValue(value=user_id),
-                ),
-            ]
-        )
-        if access_scope.scope == "private":
-            return private_filter
-
-        return qmodels.Filter(should=[*shared_conds, private_filter])
+        if access_scope.doc_ids is not None:
+            return qmodels.Filter(
+                must=[
+                    vis_filter,
+                    qmodels.FieldCondition(
+                        key="metadata.doc_id",
+                        match=qmodels.MatchAny(any=list(access_scope.doc_ids)),
+                    ),
+                ]
+            )
+        return vis_filter
 
     def search(
         self,
-        query_vector: List[float],
+        query_vector: Sequence[float],
         top_k: int = 5,
         score_threshold: float = 0.0,
         access_scope: Optional[AccessScope] = None,
     ) -> List[RetrievalResult]:
         """Execute vector similarity search with threshold filtering and optional access scope."""
         self._ensure_open()
+        if access_scope is not None and access_scope.doc_ids is not None and len(access_scope.doc_ids) == 0:
+            return []
         query_filter = (
             self._build_access_filter(access_scope) if access_scope is not None else None
         )
         results = self.client.query_points(
             collection_name=self.collection_name,
-            query=query_vector,
+            query=list(query_vector),
             query_filter=query_filter,
             limit=top_k,
             score_threshold=score_threshold if score_threshold > 0.0 else None,
@@ -251,7 +220,6 @@ class QdrantLocalStore(VectorStore):
                 content=content,
                 metadata=metadata,
             )
-            # Normalize Cosine distance score [-1.0, 1.0] to [0.0, 1.0]
             norm_score = max(0.0, min(1.0, float(hit.score)))
             retrieval_results.append(
                 RetrievalResult(chunk=chunk, similarity_score=norm_score)
@@ -301,3 +269,137 @@ class QdrantLocalStore(VectorStore):
                 break
             offset = next_offset
         return counts
+
+
+class QdrantLocalStore(_BaseQdrantStore):
+    """Qdrant Local vector database adapter with refcounted single-process client lifecycle."""
+
+    _instances: dict[str, QdrantClient] = {}
+    _refcounts: dict[str, int] = {}
+    _atexit_registered: bool = False
+    _lock = threading.RLock()
+
+    def __init__(
+        self,
+        storage_path: Path | str | None = None,
+        collection_name: str | None = None,
+        vector_size: int = 384,
+    ):
+        resolved_path = Path(storage_path or settings.qdrant_path).resolve()
+        self.storage_path = os.path.normcase(str(resolved_path))
+        self.collection_name = collection_name or settings.QDRANT_COLLECTION_NAME
+        self.vector_size = vector_size
+        self._closed = False
+
+        with QdrantLocalStore._lock:
+            if not QdrantLocalStore._atexit_registered:
+                atexit.register(QdrantLocalStore.close_all)
+                QdrantLocalStore._atexit_registered = True
+
+            if self.storage_path not in QdrantLocalStore._instances:
+                QdrantLocalStore._instances[self.storage_path] = QdrantClient(path=str(resolved_path))
+                QdrantLocalStore._refcounts[self.storage_path] = 0
+
+            QdrantLocalStore._refcounts[self.storage_path] = (
+                QdrantLocalStore._refcounts.get(self.storage_path, 0) + 1
+            )
+            self.client = QdrantLocalStore._instances[self.storage_path]
+        try:
+            self._ensure_collection(ensure_payload_indexes=False)
+        except Exception:
+            self.close()
+            raise
+
+    def __enter__(self) -> "QdrantLocalStore":
+        if self._closed:
+            raise RuntimeError("Cannot enter context on a closed QdrantLocalStore.")
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+        self.close()
+
+    def close(self) -> None:
+        """Idempotently release this store's reference and close the client if no active owners remain."""
+        with QdrantLocalStore._lock:
+            if self._closed:
+                return
+            self._closed = True
+
+            refcount = QdrantLocalStore._refcounts.get(self.storage_path, 0) - 1
+            if refcount <= 0:
+                QdrantLocalStore._refcounts.pop(self.storage_path, None)
+                client = QdrantLocalStore._instances.pop(self.storage_path, None)
+                if client is not None:
+                    try:
+                        client.close()
+                    except Exception:
+                        pass
+            else:
+                QdrantLocalStore._refcounts[self.storage_path] = refcount
+
+    @classmethod
+    def close_all(cls) -> None:
+        """Close all cached QdrantClient instances cleanly."""
+        with cls._lock:
+            for client in list(cls._instances.values()):
+                try:
+                    client.close()
+                except Exception:
+                    pass
+            cls._instances.clear()
+            cls._refcounts.clear()
+
+    def _ensure_open(self) -> None:
+        if self._closed or self.storage_path not in QdrantLocalStore._instances:
+            raise RuntimeError("QdrantLocalStore is closed.")
+
+
+class QdrantRemoteStore(_BaseQdrantStore):
+    """Multi-worker-safe Qdrant server adapter over HTTP/gRPC using qdrant-client."""
+
+    def __init__(
+        self,
+        url: str | None = None,
+        api_key: str | None = None,
+        collection_name: str | None = None,
+        vector_size: int = 384,
+        timeout: float | None = None,
+        *,
+        client: Optional[QdrantClient] = None,
+    ):
+        self.url = (url or settings.QDRANT_URL).strip()
+        resolved_key = api_key if api_key is not None else (settings.QDRANT_API_KEY.strip() or None)
+        resolved_timeout = float(timeout if timeout is not None else settings.QDRANT_TIMEOUT_SECONDS)
+        self.collection_name = collection_name or settings.QDRANT_COLLECTION_NAME
+        self.vector_size = vector_size
+        self._closed = False
+        self._owns_client = client is None
+        self.client = client or QdrantClient(
+            url=self.url,
+            api_key=resolved_key,
+            timeout=resolved_timeout,
+        )
+        try:
+            self._ensure_collection(ensure_payload_indexes=True)
+        except Exception:
+            self.close()
+            raise
+
+    def __enter__(self) -> "QdrantRemoteStore":
+        if self._closed:
+            raise RuntimeError("Cannot enter context on a closed QdrantRemoteStore.")
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+        self.close()
+
+    def close(self) -> None:
+        """Idempotently close the remote Qdrant client when owned by this store."""
+        if self._closed:
+            return
+        self._closed = True
+        if self._owns_client:
+            try:
+                self.client.close()
+            except Exception:
+                pass

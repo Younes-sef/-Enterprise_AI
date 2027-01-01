@@ -416,3 +416,136 @@ def test_live_gemini_multidoc_answer_quality_and_citations(tmp_path: Path):
     assert metrics["answer_factuality_rate"] == 1.0
     assert metrics["inline_citation_rate"] == 1.0
     assert metrics["ood_rejection_rate"] == 1.0
+
+
+@pytest.mark.skipif(
+    not (settings.GEMINI_API_KEY.strip() and os.getenv("RUN_LIVE_LLM_EVAL") == "1"),
+    reason="Live Gemini eval requires GEMINI_API_KEY and RUN_LIVE_LLM_EVAL=1",
+)
+def test_live_gemini_overview_and_cross_lingual_followup(tmp_path: Path):
+    """Live Phase A API eval: multi-doc overview, doc_ids scoping, and cross-lingual follow-up."""
+    from fastapi.testclient import TestClient
+
+    from ragflow.api import create_app
+    from ragflow.config import Settings
+
+    corpus_dir = tmp_path / "corpus"
+    docs = _build_multidoc_corpus(corpus_dir)
+
+    cfg = Settings(
+        QDRANT_STORAGE_PATH=str(tmp_path / "qdrant"),
+        BM25_STORAGE_PATH=str(tmp_path / "bm25"),
+        UPLOAD_STORAGE_PATH=str(tmp_path / "uploads"),
+        APP_DB_PATH=str(tmp_path / "app.db"),
+        AUTH_SECRET_KEY="live-eval-secret-key-phase-a",
+        RATE_LIMIT_REQUESTS_PER_MINUTE=0,
+        LLM_PROVIDER="gemini",
+        GEMINI_API_KEY=settings.GEMINI_API_KEY,
+        ENABLE_QUERY_REWRITING=True,
+        RERANKER_WARMUP_ON_STARTUP=True,
+        ALLOWED_EXTENSIONS=".pdf,.md,.docx,.txt",
+    )
+
+    app = create_app(app_settings=cfg)
+    with TestClient(app) as client:
+        reg = client.post(
+            "/api/auth/register",
+            json={"email": "live_eval@example.com", "password": "StrongPass123!"},
+        )
+        assert reg.status_code == 201, reg.text
+        hdrs = {"Authorization": f"Bearer {reg.json()['access_token']}"}
+
+        uploaded_ids: Dict[str, str] = {}
+        for doc_path in docs:
+            up = client.post(
+                "/api/ingest",
+                headers=hdrs,
+                data={"visibility": "shared"},
+                files={"file": (doc_path.name, doc_path.read_bytes(), "application/octet-stream")},
+            )
+            assert up.status_code == 200, up.text
+            uploaded_ids[doc_path.name] = up.json()["doc_id"]
+
+        # 1. Multi-doc overview should surface coverage across all ingested formats
+        ov = client.post(
+            "/api/query",
+            headers=hdrs,
+            json={"question": "Summarize all uploaded documents", "scope": "all"},
+        )
+        assert ov.status_code == 200, ov.text
+        ov_body = ov.json()
+        assert ov_body["evidence_found"] is True
+        cited_files = {c["file_name"] for c in ov_body["citations"]}
+        assert len(cited_files) >= 3, f"Expected broad multi-doc overview citations, got {cited_files}"
+
+        # 2. doc_ids scoping isolates target document and blocks mismatched document
+        scoped_wrong = client.post(
+            "/api/query",
+            headers=hdrs,
+            json={
+                "question": "Quel format de fichier d'image est utilisé en imagerie médicale pour les IRM ?",
+                "doc_ids": [uploaded_ids["sample_knowledge_doc.md"]],
+            },
+        )
+        assert scoped_wrong.status_code == 200
+        assert scoped_wrong.json()["evidence_found"] is False
+
+        scoped_right = client.post(
+            "/api/query",
+            headers=hdrs,
+            json={
+                "question": "Quel format de fichier d'image est utilisé en imagerie médicale pour les IRM ?",
+                "doc_ids": [uploaded_ids["TAI_Chap1_Pt2.pdf"]],
+            },
+        )
+        assert scoped_right.status_code == 200
+        assert scoped_right.json()["evidence_found"] is True
+        assert "dicom" in scoped_right.json()["answer"].lower()
+
+        # 3. Cross-lingual conversation + elliptical follow-up:
+        #    French Turn 1 -> English Turn 2 -> English elliptical Turn 3 stays English
+        t1 = client.post(
+            "/api/query",
+            headers=hdrs,
+            json={"question": "Quel format de fichier d'image est utilisé en imagerie médicale pour les IRM ?"},
+        )
+        assert t1.status_code == 200
+        t1_body = t1.json()
+        assert t1_body["evidence_found"] is True
+        assert "dicom" in t1_body["answer"].lower()
+        conv_id = t1_body["conversation_id"]
+
+        t2 = client.post(
+            "/api/query",
+            headers=hdrs,
+            json={
+                "conversation_id": conv_id,
+                "question": "What is the monthly cost of the Enterprise pricing tier?",
+            },
+        )
+        assert t2.status_code == 200
+        t2_body = t2.json()
+        assert t2_body["evidence_found"] is True
+        assert "499" in t2_body["answer"]
+
+        t3 = client.post(
+            "/api/query",
+            headers=hdrs,
+            json={
+                "conversation_id": conv_id,
+                "question": "And how much storage is included in that tier?",
+            },
+        )
+        assert t3.status_code == 200
+        t3_body = t3.json()
+        assert t3_body["evidence_found"] is True
+        ans_lower = t3_body["answer"].lower()
+        assert "1 tb" in ans_lower or "1tb" in ans_lower, f"Expected 1 TB in answer: {t3_body['answer']}"
+
+        conv = client.get(f"/api/conversations/{conv_id}", headers=hdrs).json()
+        assistant_msgs = [m for m in conv["messages"] if m["role"] == "assistant"]
+        assert len(assistant_msgs) == 3
+        if assistant_msgs[2].get("rewritten_query"):
+            rw = assistant_msgs[2]["rewritten_query"].lower()
+            assert "storage" in rw or "enterprise" in rw, f"Expected English rewritten query, got {rw}"
+

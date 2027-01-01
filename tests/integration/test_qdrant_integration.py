@@ -196,3 +196,89 @@ def test_qdrant_lifecycle_close_idempotency_shared_ownership_and_reopen(tmp_path
         reopened_hits = store_reopened.search([1.0, 0.0, 0.0, 0.0], top_k=1)
         assert len(reopened_hits) == 1
         assert reopened_hits[0].chunk.content == "Persisted lifecycle chunk"
+
+
+def test_qdrant_remote_store_ops_indexes_and_ping():
+    from qdrant_client import QdrantClient
+    from ragflow.services.security.scope import AccessScope
+    from ragflow.services.vector_stores.qdrant_store import QdrantRemoteStore
+
+    mem_client = QdrantClient(":memory:")
+    indexed_fields = []
+    orig_create_idx = mem_client.create_payload_index
+
+    def spy_create_idx(collection_name, field_name, field_schema=None, **kwargs):
+        indexed_fields.append((collection_name, field_name))
+        return orig_create_idx(
+            collection_name=collection_name,
+            field_name=field_name,
+            field_schema=field_schema,
+            **kwargs,
+        )
+
+    mem_client.create_payload_index = spy_create_idx  # type: ignore[method-assign]
+
+    remote = QdrantRemoteStore(
+        url="http://remote-qdrant.local:6333",
+        collection_name="remote_test",
+        vector_size=4,
+        client=mem_client,
+    )
+    assert set(f for _, f in indexed_fields) == {
+        "metadata.doc_id",
+        "metadata.tenant_id",
+        "metadata.extra.visibility",
+    }
+    assert remote.ping() is True
+
+    chunks = [
+        DocumentChunk(
+            chunk_id="00000000-0000-0000-0000-000000000101",
+            content="Remote shared telemetry",
+            metadata=ChunkMetadata(
+                doc_id="doc_remote_shared",
+                source="shared.txt",
+                file_name="shared.txt",
+                chunk_index=0,
+                token_count=3,
+                checksum="chk1",
+                embedding_model="test-embedder",
+                tenant_id="alice",
+                extra={"visibility": "shared"},
+            ),
+            embedding=[1.0, 0.0, 0.0, 0.0],
+        ),
+        DocumentChunk(
+            chunk_id="00000000-0000-0000-0000-000000000102",
+            content="Remote bob private secret",
+            metadata=ChunkMetadata(
+                doc_id="doc_remote_bob",
+                source="bob.txt",
+                file_name="bob.txt",
+                chunk_index=0,
+                token_count=4,
+                checksum="chk2",
+                embedding_model="test-embedder",
+                tenant_id="bob",
+                extra={"visibility": "private"},
+            ),
+            embedding=[1.0, 0.0, 0.0, 0.0],
+        ),
+    ]
+    assert remote.upsert_chunks(chunks) == 2
+    assert remote.count_document_chunks("doc_remote_shared") == 1
+
+    hits = remote.search(
+        [1.0, 0.0, 0.0, 0.0],
+        top_k=5,
+        access_scope=AccessScope("alice", "all"),
+    )
+    assert [h.chunk.metadata.doc_id for h in hits] == ["doc_remote_shared"]
+    assert remote.purge_document_chunks("doc_remote_shared", keep_chunk_ids=[]) == 1
+    assert remote.count_document_chunks("doc_remote_shared") == 0
+
+    remote.close()
+    remote.close()
+    assert remote.ping() is False
+    mem_client.close()
+

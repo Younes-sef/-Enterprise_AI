@@ -42,6 +42,7 @@ class DocumentRecord:
     status: str
     created_at: str
     updated_at: str
+    source_path: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -66,6 +67,21 @@ class MessageRecord:
     retrieval_scores: List[float]
     telemetry: Optional[Dict[str, Any]]
     created_at: str
+
+
+@dataclass(frozen=True)
+class IngestionJobRecord:
+    job_id: str
+    doc_id: str
+    owner_id: str
+    visibility: str
+    file_name: str
+    status: str
+    chunks_indexed: int
+    skipped_unchanged: bool
+    error_message: Optional[str]
+    created_at: str
+    updated_at: str
 
 
 _CLI_SYSTEM_USER_ID = "cli-system"
@@ -130,6 +146,7 @@ class AppDatabase:
                     file_size_bytes INTEGER NOT NULL DEFAULT 0,
                     chunk_count INTEGER NOT NULL DEFAULT 0,
                     status TEXT NOT NULL DEFAULT 'ready' CHECK (status IN ('pending', 'ready', 'degraded')),
+                    source_path TEXT,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
@@ -162,8 +179,31 @@ class AppDatabase:
                 );
 
                 CREATE INDEX IF NOT EXISTS idx_messages_conv ON messages(conversation_id, created_at ASC);
+
+                CREATE TABLE IF NOT EXISTS ingestion_jobs (
+                    job_id TEXT PRIMARY KEY,
+                    doc_id TEXT NOT NULL,
+                    owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    visibility TEXT NOT NULL CHECK (visibility IN ('private', 'shared')),
+                    file_name TEXT NOT NULL,
+                    status TEXT NOT NULL CHECK (status IN ('queued', 'processing', 'ready', 'failed')),
+                    chunks_indexed INTEGER NOT NULL DEFAULT 0,
+                    skipped_unchanged INTEGER NOT NULL DEFAULT 0,
+                    error_message TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_jobs_owner ON ingestion_jobs(owner_id, updated_at DESC);
+                CREATE INDEX IF NOT EXISTS idx_jobs_status ON ingestion_jobs(status);
                 """
             )
+            doc_cols = {
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(documents)").fetchall()
+            }
+            if "source_path" not in doc_cols:
+                conn.execute("ALTER TABLE documents ADD COLUMN source_path TEXT")
 
     def close(self) -> None:
         with self._lock:
@@ -275,6 +315,15 @@ class AppDatabase:
         row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
         return self._row_to_user(row) if row else None
 
+    def list_users(self) -> List[UserRecord]:
+        """List registered human accounts ordered by creation timestamp."""
+        conn = self._get_conn()
+        rows = conn.execute(
+            "SELECT * FROM users WHERE id != ? ORDER BY created_at ASC",
+            (_CLI_SYSTEM_USER_ID,),
+        ).fetchall()
+        return [self._row_to_user(r) for r in rows]
+
     def increment_token_version(self, user_id: str) -> int:
         conn = self._get_conn()
         with self._lock:
@@ -297,10 +346,11 @@ class AppDatabase:
 
     @staticmethod
     def _row_to_doc(row: sqlite3.Row) -> DocumentRecord:
+        keys = row.keys()
         return DocumentRecord(
             doc_id=row["doc_id"],
             owner_id=row["owner_id"],
-            owner_email=row["owner_email"] if "owner_email" in row.keys() else None,
+            owner_email=row["owner_email"] if "owner_email" in keys else None,
             visibility=row["visibility"],
             file_name=row["file_name"],
             checksum=row["checksum"],
@@ -309,6 +359,7 @@ class AppDatabase:
             status=row["status"],
             created_at=row["created_at"],
             updated_at=row["updated_at"],
+            source_path=row["source_path"] if "source_path" in keys else None,
         )
 
     def get_document(self, doc_id: str) -> Optional[DocumentRecord]:
@@ -335,6 +386,7 @@ class AppDatabase:
         file_size_bytes: int,
         chunk_count: int,
         status: str = "ready",
+        source_path: Optional[str] = None,
     ) -> DocumentRecord:
         now = _utc_now()
         conn = self._get_conn()
@@ -345,14 +397,15 @@ class AppDatabase:
                     """
                     INSERT INTO documents (
                         doc_id, owner_id, visibility, file_name, checksum,
-                        file_size_bytes, chunk_count, status, created_at, updated_at
+                        file_size_bytes, chunk_count, status, source_path, created_at, updated_at
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(doc_id) DO UPDATE SET
                         checksum = excluded.checksum,
                         file_size_bytes = excluded.file_size_bytes,
                         chunk_count = excluded.chunk_count,
                         status = excluded.status,
+                        source_path = COALESCE(excluded.source_path, documents.source_path),
                         updated_at = excluded.updated_at
                     """,
                     (
@@ -364,6 +417,7 @@ class AppDatabase:
                         file_size_bytes,
                         chunk_count,
                         status,
+                        source_path,
                         now,
                         now,
                     ),
@@ -598,3 +652,145 @@ class AppDatabase:
             (conversation_id,),
         ).fetchall()
         return [self._row_to_msg(r) for r in rows]
+
+    # -------------------------------------------------------------------------
+    # Ingestion Jobs
+    # -------------------------------------------------------------------------
+
+    @staticmethod
+    def _row_to_job(row: sqlite3.Row) -> IngestionJobRecord:
+        return IngestionJobRecord(
+            job_id=row["job_id"],
+            doc_id=row["doc_id"],
+            owner_id=row["owner_id"],
+            visibility=row["visibility"],
+            file_name=row["file_name"],
+            status=row["status"],
+            chunks_indexed=int(row["chunks_indexed"]),
+            skipped_unchanged=bool(row["skipped_unchanged"]),
+            error_message=row["error_message"],
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
+        )
+
+    def create_ingestion_job(
+        self,
+        *,
+        job_id: Optional[str] = None,
+        doc_id: str,
+        owner_id: str,
+        visibility: str,
+        file_name: str,
+        status: str = "queued",
+    ) -> IngestionJobRecord:
+        resolved_job_id = job_id or str(uuid.uuid4())
+        now = _utc_now()
+        conn = self._get_conn()
+        with self._lock:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                conn.execute(
+                    """
+                    INSERT INTO ingestion_jobs (
+                        job_id, doc_id, owner_id, visibility, file_name,
+                        status, chunks_indexed, skipped_unchanged, error_message,
+                        created_at, updated_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, 0, 0, NULL, ?, ?)
+                    """,
+                    (resolved_job_id, doc_id, owner_id, visibility, file_name, status, now, now),
+                )
+                conn.execute("COMMIT")
+            except Exception:
+                conn.execute("ROLLBACK")
+                raise
+        rec = self.get_ingestion_job(resolved_job_id)
+        assert rec is not None
+        return rec
+
+    def update_ingestion_job(
+        self,
+        job_id: str,
+        *,
+        status: str,
+        chunks_indexed: Optional[int] = None,
+        skipped_unchanged: Optional[bool] = None,
+        error_message: Optional[str] = None,
+    ) -> Optional[IngestionJobRecord]:
+        now = _utc_now()
+        conn = self._get_conn()
+        with self._lock:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                existing = conn.execute(
+                    "SELECT * FROM ingestion_jobs WHERE job_id = ?", (job_id,)
+                ).fetchone()
+                if existing is None:
+                    conn.execute("COMMIT")
+                    return None
+                next_chunks = (
+                    int(chunks_indexed)
+                    if chunks_indexed is not None
+                    else int(existing["chunks_indexed"])
+                )
+                next_skipped = (
+                    (1 if skipped_unchanged else 0)
+                    if skipped_unchanged is not None
+                    else int(existing["skipped_unchanged"])
+                )
+                conn.execute(
+                    """
+                    UPDATE ingestion_jobs
+                    SET status = ?, chunks_indexed = ?, skipped_unchanged = ?,
+                        error_message = ?, updated_at = ?
+                    WHERE job_id = ?
+                    """,
+                    (status, next_chunks, next_skipped, error_message, now, job_id),
+                )
+                conn.execute("COMMIT")
+            except Exception:
+                conn.execute("ROLLBACK")
+                raise
+        return self.get_ingestion_job(job_id)
+
+    def get_ingestion_job(self, job_id: str) -> Optional[IngestionJobRecord]:
+        conn = self._get_conn()
+        row = conn.execute(
+            "SELECT * FROM ingestion_jobs WHERE job_id = ?", (job_id,)
+        ).fetchone()
+        return self._row_to_job(row) if row else None
+
+    def list_ingestion_jobs(self, owner_id: str, limit: int = 50) -> List[IngestionJobRecord]:
+        conn = self._get_conn()
+        rows = conn.execute(
+            """
+            SELECT * FROM ingestion_jobs
+            WHERE owner_id = ?
+            ORDER BY updated_at DESC, rowid DESC
+            LIMIT ?
+            """,
+            (owner_id, max(1, int(limit))),
+        ).fetchall()
+        return [self._row_to_job(r) for r in rows]
+
+    def mark_stale_jobs_failed(self) -> int:
+        now = _utc_now()
+        conn = self._get_conn()
+        with self._lock:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                cur = conn.execute(
+                    """
+                    UPDATE ingestion_jobs
+                    SET status = 'failed',
+                        error_message = COALESCE(error_message, 'Server restarted before ingestion completed.'),
+                        updated_at = ?
+                    WHERE status IN ('queued', 'processing')
+                    """,
+                    (now,),
+                )
+                conn.execute("COMMIT")
+                return cur.rowcount
+            except Exception:
+                conn.execute("ROLLBACK")
+                raise

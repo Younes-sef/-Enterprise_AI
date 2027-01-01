@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Optional
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -13,6 +14,9 @@ class Settings(BaseSettings):
     # --- Storage & Vector Database ---
     VECTOR_STORE_MODE: str = "local"
     QDRANT_STORAGE_PATH: str = "./data/qdrant_storage"
+    QDRANT_URL: str = "http://localhost:6333"
+    QDRANT_API_KEY: str = ""
+    QDRANT_TIMEOUT_SECONDS: float = 10.0
     QDRANT_COLLECTION_NAME: str = "ragflow_documents"
 
     # --- Ingestion & Batching ---
@@ -44,7 +48,8 @@ class Settings(BaseSettings):
     DEFAULT_TOP_K: int = 5
     SCORE_THRESHOLD: float = 0.60
 
-    # --- Sparse Retrieval (BM25) ---
+    # --- Sparse Retrieval (BM25 / SQLite FTS5) ---
+    SPARSE_BACKEND: str = "sqlite_fts5"
     BM25_STORAGE_PATH: str = "./data/bm25_storage"
     BM25_K1: float = 1.5
     BM25_B: float = 0.75
@@ -67,8 +72,11 @@ class Settings(BaseSettings):
 
     # --- FastAPI & Upload Service ---
     UPLOAD_STORAGE_PATH: str = "./data/uploads"
+    RETAIN_SOURCE_FILES: bool = True
+    INGEST_ASYNC_BY_DEFAULT: bool = False
     API_HOST: str = "127.0.0.1"
     API_PORT: int = 8000
+    API_WORKERS: int = 1
 
     # --- Phase 05: Persistence, Auth, Middleware & Frontend ---
     APP_DB_PATH: str = "./data/app.db"
@@ -76,7 +84,16 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_TTL_MINUTES: int = 480
     CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
     RATE_LIMIT_REQUESTS_PER_MINUTE: int = 60
+    AUTH_RATE_LIMIT_PER_MINUTE: int = 10
+    INGEST_RATE_LIMIT_PER_MINUTE: int = 20
+    TRUST_PROXY_HEADERS: bool = False
+    AUTH_COOKIE_NAME: str = "ragflow_session"
+    CSRF_COOKIE_NAME: str = "ragflow_csrf"
+    COOKIE_SECURE: Optional[bool] = None
+    METRICS_PUBLIC: bool = False
     ENABLE_QUERY_REWRITING: bool = True
+    RETRIEVAL_CACHE_TTL_SECONDS: float = 300.0
+    RETRIEVAL_CACHE_MAX_SIZE: int = 128
     SERVE_FRONTEND_DIST: bool = True
 
     model_config = SettingsConfigDict(

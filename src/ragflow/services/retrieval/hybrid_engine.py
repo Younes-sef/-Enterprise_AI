@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import inspect
 import time
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Sequence
 from pydantic import BaseModel, Field
 from loguru import logger
 
@@ -237,7 +237,8 @@ class HybridRetrievalEngine:
             )
 
         # Stage 5: Sibling Window Context Expansion
-        effective_registry = self._resolve_chunk_registry(chunk_registry)
+        target_doc_ids = list(dict.fromkeys(r.chunk.metadata.doc_id for r in reranked_results))
+        effective_registry = self._resolve_chunk_registry(chunk_registry, doc_ids=target_doc_ids)
 
         t_expand = time.perf_counter()
         expanded_results = self.context_expander.expand(
@@ -269,11 +270,20 @@ class HybridRetrievalEngine:
         )
 
     def _resolve_chunk_registry(
-        self, chunk_registry: Optional[Dict[str, DocumentChunk]]
+        self,
+        chunk_registry: Optional[Dict[str, DocumentChunk]],
+        *,
+        doc_ids: Optional[Sequence[str]] = None,
     ) -> Optional[Dict[str, DocumentChunk]]:
-        """Resolve sibling chunk lookup dict without coupling to a concrete sparse class."""
+        """Resolve sibling chunk lookup dict lazily without coupling to a concrete sparse class."""
         if chunk_registry is not None:
             return chunk_registry
+        if doc_ids is not None:
+            targeted_getter = getattr(self.sparse_retriever, "get_chunks_for_docs", None)
+            if callable(targeted_getter):
+                resolved = targeted_getter(doc_ids)
+                if isinstance(resolved, dict):
+                    return resolved
         getter = getattr(self.sparse_retriever, "get_chunk_registry", None)
         if callable(getter):
             resolved = getter()

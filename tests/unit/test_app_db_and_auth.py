@@ -193,3 +193,69 @@ def test_dev_secret_persists_across_restarts_and_cli_system_preserves_first_admi
         assert first_human.role == "admin"
     finally:
         db.close()
+
+
+def test_app_db_ingestion_jobs_and_stale_recovery(tmp_path: Path):
+    db = AppDatabase(tmp_path / "jobs.db")
+    try:
+        u1 = db.create_user("jobs_owner@example.com", hash_password("Password123!"))
+        j1 = db.create_ingestion_job(
+            doc_id="doc_j1",
+            owner_id=u1.id,
+            visibility="private",
+            file_name="queued.txt",
+            status="queued",
+        )
+        j2 = db.create_ingestion_job(
+            doc_id="doc_j2",
+            owner_id=u1.id,
+            visibility="shared",
+            file_name="processing.txt",
+            status="processing",
+        )
+        j3 = db.create_ingestion_job(
+            doc_id="doc_j3",
+            owner_id=u1.id,
+            visibility="shared",
+            file_name="done.txt",
+            status="ready",
+        )
+        assert len(db.list_ingestion_jobs(u1.id)) == 3
+
+        recovered = db.mark_stale_jobs_failed()
+        assert recovered == 2
+
+        assert db.get_ingestion_job(j1.job_id).status == "failed"  # type: ignore[union-attr]
+        assert db.get_ingestion_job(j2.job_id).status == "failed"  # type: ignore[union-attr]
+        assert db.get_ingestion_job(j3.job_id).status == "ready"  # type: ignore[union-attr]
+    finally:
+        db.close()
+
+
+def test_production_secret_min_length_bounded_rate_limiter_and_list_users(tmp_path: Path):
+    from ragflow.middleware import SlidingWindowRateLimiter
+
+    weak_prod = Settings(ENVIRONMENT="production", AUTH_SECRET_KEY="short-weak-key")
+    with pytest.raises(RuntimeError, match="32 characters"):
+        resolve_auth_secret(weak_prod)
+
+    strong_prod = Settings(ENVIRONMENT="production", AUTH_SECRET_KEY="A" * 32)
+    assert resolve_auth_secret(strong_prod) == "A" * 32
+
+    limiter = SlidingWindowRateLimiter(max_requests=2, window_seconds=60.0, max_buckets=2)
+    assert limiter.check("ip1")[0] is True
+    assert limiter.check("ip2")[0] is True
+    assert limiter.check("ip3")[0] is True
+    assert len(limiter._buckets) <= 2
+
+    db = AppDatabase(tmp_path / "users_list.db")
+    try:
+        db.ensure_system_user()
+        db.create_user("admin@example.com", hash_password("Password123!"))
+        db.create_user("member@example.com", hash_password("Password123!"))
+        listed = db.list_users()
+        assert [u.email for u in listed] == ["admin@example.com", "member@example.com"]
+    finally:
+        db.close()
+
+
